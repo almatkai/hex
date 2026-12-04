@@ -38,7 +38,8 @@ pending. Phone-to-PC inference needs verification on a physical device.
 Settings are `remote_dictation.enabled`, `.port` (47821 by default), and
 `.process_transcripts` (off). Each has a release `hex settings` key. The
 listener is app-owned on Windows, Linux and macOS; service helpers do not
-start it. It binds only a validated Tailscale IPv4, never the local API port
+start it. Windows looks for an active Tailscale adapter before falling back
+to the Tailscale CLI. It binds only a validated Tailscale IPv4, never the local API port
 or a wildcard, and refuses peers outside the tailnet IP ranges. An exact
 allowlist excludes app control, microphone capture, meetings and model
 preparation. Only authenticated health/capabilities, whole WAV clips and

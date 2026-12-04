@@ -1,5 +1,25 @@
 # Hex for Android
 
+## Fork APK with PC dictation
+
+Use the **Hex Remote** APK from the fork's GitHub release. On the phone and
+PC, sign in to the same Tailscale account. In the Windows app, enable **Labs
+→ Remote dictation** and choose **Pair device**. In Android Hex, open **Labs
+→ Remote dictation** and paste the copied pairing payload or choose a photo
+of the QR code. Keep the phone and PC connected to Tailscale.
+
+The order in the Android Labs card determines which PC receives audio first.
+Hex tries the remaining paired PCs and then the phone if the preferred PC
+fails. Choose **Transcribe on this phone** to work offline. Download a larger
+phone model in the normal speech-model settings. Remote dictation uses the
+PC's loaded model and language, and the phone handles insertion. The fork
+APK uses its own package ID and signing key.
+
+Build locally with JDK 17, Android SDK 36, NDK 27.2.12479018 and CMake
+3.22.1. Set `HEX_ANDROID_PREVIEW_KEYSTORE_PROPERTIES` to the fork's
+private signing configuration, then run `./gradlew :app:assembleRemote
+:app:testRemoteUnitTest`. The APK is under `app/build/outputs/apk/remote/`.
+
 Hold the Hex key, speak and release to insert text in the current app. A tap starts hands-free dictation; ✓ finishes and ✕ discards. The Hex key sits at the strip’s trailing end, where Gboard has its mic; while dictating it becomes ✓ and the live dot waveform grows out of it, above the keys. While Hex transcribes, a spinner takes the checkmark’s place and ✕ still cancels, which also stops the transcription itself. A recording stops at 1 minute and says so (“Stopped at 1 minute”); its text is still inserted. While a dictation opens, listens or transcribes, the keyboard’s and Home’s windows hold Android’s `FLAG_KEEP_SCREEN_ON` (no permission), so the display timing out can’t hide the IME and cancel the recording; the screen sleeps normally again once Hex is idle. Dictation’s notes show in the strip even while Hex Preview’s update line is waiting, which returns afterwards. The keys are Gboard’s size and place (Gboard 15.1, measured on an emulator at 13 screen sizes): like Gboard’s, their rows follow the screen’s smallest width in three steps, 46.9 dp keys every 59 dp from 400 dp wide (a Pixel 8), 40.3 every 50.3 from 360, and 37.7 every 48 below, and their letters and corner hints are the same share of the key on every screen, never larger with the system font size (nor are the strip’s words, as Gboard’s suggestions aren’t), so nothing turns into “…” and a hint never touches its letter. Hex has ?123, comma, space, period and enter in the bottom row (the second symbols page puts < and > there, as Gboard does); the system’s own switcher in the navigation bar, or Hex menu › Next keyboard, changes keyboards.
 
 ## Speech model and privacy

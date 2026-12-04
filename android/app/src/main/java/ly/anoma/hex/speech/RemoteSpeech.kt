@@ -70,7 +70,7 @@ internal fun pairRemote(context: Context, pairing: RemotePairing, name: String):
 }
 
 /** Publish the length of the already recorded PCM without copying it or waiting on the network. */
-internal class RemoteAudio(val pcm: ShortArray) {
+internal class RemoteAudio(val pcm: ShortArray, private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private val lock = java.lang.Object()
     private var size = 0
     private var finished = false
@@ -81,7 +81,7 @@ internal class RemoteAudio(val pcm: ShortArray) {
     fun publish(count: Int, end: Boolean = false) = synchronized(lock) {
         size = count
         finished = end
-        if (end) deadline = SystemClock.elapsedRealtime() + 15_000
+        if (end) deadline = clock() + 15_000
         lock.notifyAll()
     }
 
@@ -100,7 +100,7 @@ internal class RemoteAudio(val pcm: ShortArray) {
     }
 
     fun isCancelled() = synchronized(lock) { cancelled }
-    fun timeLeft() = synchronized(lock) { deadline - SystemClock.elapsedRealtime() }
+    fun timeLeft() = synchronized(lock) { deadline - clock() }
 
     fun next(expected: Int): Pair<Int, Boolean> = synchronized(lock) {
         while (!finished && !cancelled && size < expected) lock.wait()

@@ -19,7 +19,11 @@ internal data class RemoteDevice(val url: HttpUrl, val name: String, val token: 
 internal fun tailnetAddress(host: String): Boolean {
     val parts = host.split('.')
     if (parts.size != 4) return false
-    val bytes = parts.map { it.toIntOrNull() ?: return false }
+    val bytes = parts.map {
+        val value = it.toIntOrNull() ?: return false
+        if (it != value.toString()) return false
+        value
+    }
     return bytes.all { it in 0..255 } && bytes[0] == 100 && bytes[1] in 64..127
 }
 

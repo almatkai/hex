@@ -16,7 +16,8 @@ the remote API never prepares, downloads, or selects a model.
 
 ## Transport and pairing
 
-The listener binds the IPv4 reported by `tailscale ip -4`, validated against
+On Windows the listener prefers the IPv4 of the active Tailscale adapter.
+It otherwise uses `tailscale ip -4`. Either source is validated against
 `100.64.0.0/10`. The default TCP port is **47821**;
 `remote_dictation.port` accepts 1024–65535. It refuses port zero, a wildcard,
 loopback, other address ranges, and the local API's current port. The
