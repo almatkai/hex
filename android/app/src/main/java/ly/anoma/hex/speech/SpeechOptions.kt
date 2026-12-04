@@ -36,7 +36,8 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     Portuguese("pt", "Português", Spoken.Portuguese),
     // Polish has no layout of its own yet: its letters are held on the English keys. Russian has its ЙЦУКЕН
     // keys but no typing model yet, so its letters type as tapped.
-    Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian);
+    Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian),
+    Kazakh("kk", "Қазақша", null);
 
     companion object {
         fun matching(code: String?): DictationLanguage? = when (code) {

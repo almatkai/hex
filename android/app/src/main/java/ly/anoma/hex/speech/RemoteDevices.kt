@@ -55,6 +55,8 @@ internal class RemoteDevices(context: Context) {
         get() = prefs.getBoolean("phone-only", false)
         set(value) { prefs.edit().putBoolean("phone-only", value).apply() }
 
+    val hasDevices get() = prefs.getInt("device-count", 0) > 0
+
     fun read(): List<RemoteDevice> {
         val saved = prefs.getString("devices", null) ?: return emptyList()
         val bytes = Base64.decode(saved, Base64.NO_WRAP)
@@ -75,7 +77,7 @@ internal class RemoteDevices(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         check(cipher.iv.size == 12)
         val encoded = Base64.encodeToString(cipher.iv + cipher.doFinal(data.toString().encodeToByteArray()), Base64.NO_WRAP)
-        check(prefs.edit().putString("devices", encoded).commit())
+        check(prefs.edit().putString("devices", encoded).putInt("device-count", devices.size).commit())
     }
 
     private fun key(): SecretKey = synchronized(keyLock) {

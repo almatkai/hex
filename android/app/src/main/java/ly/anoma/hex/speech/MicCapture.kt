@@ -258,7 +258,8 @@ internal class MicCapture(
     }
 
     private fun useRemote(ticket: Ticket) = BuildConfig.REMOTE_DICTATION &&
-        place == DictationPlace.Keyboard && devices.enabled && !devices.phoneOnly && !ticket.options.translate
+        place == DictationPlace.Keyboard && devices.enabled && devices.hasDevices &&
+            !devices.phoneOnly && !ticket.options.translate
 
     private fun startRemote(ticket: Ticket, pcm: ShortArray): RemoteAudio? {
         if (!useRemote(ticket) || ticket.cancelled) return null

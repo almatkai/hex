@@ -3,6 +3,7 @@ package ly.anoma.hex.speech
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Proxy
@@ -74,11 +75,13 @@ internal class RemoteAudio(val pcm: ShortArray) {
     private var size = 0
     private var finished = false
     private var cancelled = false
+    private var deadline = Long.MAX_VALUE
     private var cancelNetwork: (() -> Unit)? = null
 
     fun publish(count: Int, end: Boolean = false) = synchronized(lock) {
         size = count
         finished = end
+        if (end) deadline = SystemClock.elapsedRealtime() + 15_000
         lock.notifyAll()
     }
 
@@ -97,6 +100,7 @@ internal class RemoteAudio(val pcm: ShortArray) {
     }
 
     fun isCancelled() = synchronized(lock) { cancelled }
+    fun timeLeft() = synchronized(lock) { deadline - SystemClock.elapsedRealtime() }
 
     fun next(expected: Int): Pair<Int, Boolean> = synchronized(lock) {
         while (!finished && !cancelled && size < expected) lock.wait()
@@ -110,7 +114,7 @@ internal data class RemoteResult(val text: String, val language: String, val dev
 internal fun transcribeRemotely(context: Context, devices: List<RemoteDevice>, audio: RemoteAudio,
                                 requestedLanguage: String?, update: (String) -> Unit): RemoteResult? {
     for (device in devices) {
-        if (audio.isCancelled()) return null
+        if (audio.isCancelled() || audio.timeLeft() <= 0) return null
         try {
             return RemoteStream(context, device).run(audio, requestedLanguage, update)
         } catch (_: IOException) {
@@ -156,14 +160,15 @@ private class RemoteStream(context: Context, private val device: RemoteDevice) {
             var offset = 0
             while (true) {
                 val (available, end) = audio.next(offset + CHUNK_SAMPLES)
-                if (ended || audio.isCancelled()) throw IOException("Dictation cancelled.")
-                val stop = minOf(available, offset + CHUNK_SAMPLES)
+                if (ended || audio.isCancelled() || audio.timeLeft() <= 0) throw IOException("Dictation ended.")
+                // On failover, send up to one second per request until caught up to the live mic.
+                val stop = minOf(available, offset + 16_000)
                 if (stop > offset) upload(path, audio, offset, stop)
                 offset = stop
                 if (end && offset == available) break
             }
             val finish = finishing.newCall(command("$path/finish").post(ByteArray(0).toRequestBody()).build())
-            finish.timeout().timeout(12, TimeUnit.SECONDS)
+            finish.timeout().timeout(audio.timeLeft().coerceIn(1, 7_500), TimeUnit.MILLISECONDS)
             val text = finish.execute().use { it.payload().getString("text") }
             finished = true
             return RemoteResult(text, language, device.name)
