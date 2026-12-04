@@ -1,4 +1,4 @@
-//! Tailscale CLI detection, with bounded output and a hard child deadline.
+//! Tailscale interface discovery with a bounded CLI fallback.
 use color_eyre::eyre::{Result, eyre};
 use std::io::Read;
 use std::net::IpAddr;
@@ -6,6 +6,10 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 pub(super) fn detect() -> Result<IpAddr> {
+    #[cfg(windows)]
+    if let Some(ip) = windows_adapter() {
+        return Ok(ip);
+    }
     #[cfg(windows)]
     let program = std::env::var_os("ProgramFiles")
         .map(std::path::PathBuf::from)
@@ -47,6 +51,87 @@ pub(super) fn detect() -> Result<IpAddr> {
         return Err(eyre!("Tailscale unavailable"));
     }
     parse(&bytes)
+}
+
+#[cfg(windows)]
+fn windows_adapter() -> Option<IpAddr> {
+    use std::net::Ipv4Addr;
+    use std::ptr::null;
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+        GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+
+    let mut size = 15_000u32;
+    for _ in 0..3 {
+        if size > 1024 * 1024 {
+            return None;
+        }
+        let mut buffer = vec![0usize; (size as usize).div_ceil(size_of::<usize>())];
+        let first = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        // IP Helper writes a linked list whose pointers stay backed by this aligned buffer.
+        let status = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_INET),
+                GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                null(),
+                first,
+                &mut size,
+            )
+        };
+        if status == ERROR_BUFFER_OVERFLOW {
+            continue;
+        }
+        if status != NO_ERROR {
+            return None;
+        }
+        let mut adapter = first;
+        while let Some(info) = unsafe { adapter.as_ref() } {
+            if info.OperStatus == IfOperStatusUp
+                && (interface_name_is(info.FriendlyName, "Tailscale")
+                    || interface_name_is(info.Description, "Tailscale Tunnel"))
+            {
+                let mut unicast = info.FirstUnicastAddress;
+                while let Some(entry) = unsafe { unicast.as_ref() } {
+                    let address = &entry.Address;
+                    if address.iSockaddrLength as usize >= size_of::<SOCKADDR_IN>()
+                        && let Some(socket) =
+                            unsafe { address.lpSockaddr.cast::<SOCKADDR_IN>().as_ref() }
+                        && socket.sin_family == AF_INET
+                    {
+                        let ip = IpAddr::V4(Ipv4Addr::from(
+                            unsafe { socket.sin_addr.S_un.S_addr }.to_ne_bytes(),
+                        ));
+                        if super::bind_address(ip, 47821).is_ok() {
+                            return Some(ip);
+                        }
+                    }
+                    unicast = entry.Next;
+                }
+            }
+            adapter = info.Next;
+        }
+        return None;
+    }
+    None
+}
+
+#[cfg(windows)]
+fn interface_name_is(name: *const u16, expected: &str) -> bool {
+    if name.is_null() {
+        return false;
+    }
+    // IP Helper supplies a NUL-terminated string valid for the buffer's lifetime.
+    for (index, byte) in expected.bytes().enumerate() {
+        let actual = unsafe { *name.add(index) };
+        if !u8::try_from(actual).is_ok_and(|actual| actual.eq_ignore_ascii_case(&byte)) {
+            return false;
+        }
+    }
+    unsafe { *name.add(expected.len()) == 0 }
 }
 
 fn parse(bytes: &[u8]) -> Result<IpAddr> {
