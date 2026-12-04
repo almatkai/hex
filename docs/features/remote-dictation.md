@@ -1,7 +1,8 @@
 # Dictate from a phone
 
 Remote dictation is a Labs opt-in, off by default, audience Everyone, group
-Dictation. The Android client is not built. Contract:
+Dictation. The fork's Android APK exposes Remote dictation under Labs,
+off by default. Contract:
 [remote-dictation.md](../remote-dictation.md); design/status:
 [Android plan](../plans/android-remote-dictation.md).
 
@@ -17,7 +18,22 @@ Labs › Remote dictation                       // remote.enable
    │  └─ persist revoked token -> cancel remote work -> refuse future auth
    ├─ phone WAV -> existing transcription service -> returned text
    └─ phone stream -> existing stream owner -> dictation yields first
+
+Android Labs › Remote dictation
+├─ Sign in to Tailscale on both devices -> pair with copied payload or QR image
+├─ Reorder paired PCs -> first compatible reachable PC gets the recording
+├─ Speak into the Hex keyboard -> remote partials preview, final inserts once
+├─ PC can't finish -> retry the same in-memory audio on the next PC or this phone
+└─ Transcribe on this phone -> use the installed or bundled phone model
 ```
+
+The Android client streams 16 kHz mono PCM in 200 ms chunks, uses a one-minute
+recording cap, and retains the capture in memory for fallback. It skips
+remote hosts configured for a different fixed language and runs the phone's
+translation feature locally. PC credentials are encrypted by Android
+Keystore. The experimental APK uses a separate package so it can be installed
+alongside upstream Hex. In-app account sign-in and device discovery are
+pending. Phone-to-PC inference needs verification on a physical device.
 
 Settings are `remote_dictation.enabled`, `.port` (47821 by default), and
 `.process_transcripts` (off). Each has a release `hex settings` key. The

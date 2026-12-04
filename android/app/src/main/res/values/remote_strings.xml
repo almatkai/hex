@@ -1,0 +1,22 @@
+<resources>
+    <string name="remote_title">Remote dictation</string>
+    <string name="remote_detail">Send keyboard dictation to paired PCs through Tailscale.</string>
+    <string name="remote_phone_only">Transcribe on this phone</string>
+    <string name="remote_phone_detail">When off, try the paired PCs in order, then use this phone.</string>
+    <string name="remote_preferred">Preferred PC</string>
+    <string name="remote_fallback_number">Fallback %1$d</string>
+    <string name="remote_move_up">Move up</string>
+    <string name="remote_remove">Forget PC</string>
+    <string name="remote_pair_title">Link a PC</string>
+    <string name="remote_pair_detail">Sign in to the same Tailscale account on both devices. On the PC, open Hex → Labs → Remote dictation → Pair device.</string>
+    <string name="remote_paste">Paste pairing code</string>
+    <string name="remote_qr_image">Choose QR image</string>
+    <string name="remote_device_name">PC name</string>
+    <string name="remote_connect">Link PC</string>
+    <string name="remote_bad_pairing">Couldn’t read the pairing code. Use a fresh code or QR image from Hex on your PC.</string>
+    <string name="remote_connect_error">Couldn’t link. Check Tailscale and the PC listener, then try a fresh pairing code.</string>
+    <string name="remote_storage_error">Couldn’t open the paired device list.</string>
+    <string name="remote_working">Connecting…</string>
+    <string name="remote_used">Transcribed on %1$s</string>
+    <string name="remote_phone_fallback">PC unavailable · transcribed on this phone</string>
+</resources>

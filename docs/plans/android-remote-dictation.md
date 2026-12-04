@@ -1,5 +1,10 @@
 # Android remote dictation over Tailscale
 
+The Android fork now uses the upstream Hex keyboard with PC streaming and
+phone fallback. See the [feature map](../features/remote-dictation.md) for
+current behavior. The floating-button proposal and PC-only decisions below
+describe the original design.
+
 Status: Hex-side core implemented (2026-11-15): Labs/settings,
 Tailscale-only listener, pairing and hashed revocable tokens, existing
 whole-clip/stream handlers, CLI, settings pane/QR and contract are implemented
