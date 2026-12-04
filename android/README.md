@@ -15,7 +15,7 @@ phone model in the normal speech-model settings. Remote dictation uses the
 PC's loaded model and language, and the phone handles insertion. The fork
 APK uses its own package ID and signing key.
 
-Build locally with JDK 17, Android SDK 36, NDK 27.2.12479018 and CMake
+Build and test locally with JDK 21, Android SDK 36, NDK 27.2.12479018 and CMake
 3.22.1. Set `HEX_ANDROID_PREVIEW_KEYSTORE_PROPERTIES` to the fork's
 private signing configuration, then run `./gradlew :app:assembleRemote
 :app:testRemoteUnitTest`. The APK is under `app/build/outputs/apk/remote/`.
