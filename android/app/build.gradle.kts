@@ -161,6 +161,7 @@ android {
             signingConfig = signingConfigs.getByName("preview")
             matchingFallbacks += "release"
             buildConfigField("boolean", "REMOTE_DICTATION", "true")
+            versionNameSuffix = "-remote.1"
         }
     }
     sourceSets["debug"].java.srcDir("src/play/java")
@@ -248,6 +249,7 @@ tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview|Remote)Nativ
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     // The style bundle Android's password managers require to render inline suggestions in the strip.
     implementation("androidx.autofill:autofill:1.1.0")

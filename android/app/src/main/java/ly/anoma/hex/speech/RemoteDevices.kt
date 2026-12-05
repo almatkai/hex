@@ -39,11 +39,25 @@ internal data class RemotePairing(val url: HttpUrl, val code: String) {
     companion object {
         fun parse(text: String): RemotePairing {
             require(text.length <= 2048)
-            val data = JSONObject(text)
+            val input = text.trim()
+            if (input.startsWith("hex-remote://")) return parseLink(input)
+            val data = JSONObject(input)
             require(data.getString("type") == "hex-remote-pair" && data.getInt("version") == 1)
-            val code = data.getString("code")
-            require(code.length in 16..128 && code.all { it.isLetterOrDigit() || it == '_' || it == '-' })
-            return RemotePairing(remoteUrl(data.getString("url")), code)
+            return pairing(data.getString("url"), data.getString("code"))
+        }
+
+        private fun parseLink(text: String): RemotePairing {
+            val uri = java.net.URI(text)
+            require(uri.scheme == "hex-remote" && uri.rawAuthority == "pair" &&
+                uri.rawQuery == null && uri.rawFragment == null)
+            val parts = uri.rawPath.removePrefix("/").split('/')
+            require(parts.size == 2 && parts[0].matches(Regex("[0-9.]+:[0-9]+")))
+            return pairing("http://${parts[0]}", parts[1])
+        }
+
+        private fun pairing(url: String, code: String): RemotePairing {
+            require(code.matches(Regex("[A-Za-z0-9_-]{16,128}")))
+            return RemotePairing(remoteUrl(url), code)
         }
     }
 }

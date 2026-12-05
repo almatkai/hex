@@ -20,7 +20,8 @@ Labs › Remote dictation                       // remote.enable
    └─ phone stream -> existing stream owner -> dictation yields first
 
 Android Labs › Remote dictation
-├─ Sign in to Tailscale on both devices -> pair with copied payload or QR image
+├─ Sign in to Tailscale on both devices -> scan the PC QR inside Hex or paste its payload
+├─ Open a hex-remote://pair link -> review the PC address and confirm pairing
 ├─ Reorder paired PCs -> first compatible reachable PC gets the recording
 ├─ Speak into the Hex keyboard -> remote partials preview, final inserts once
 ├─ PC can't finish -> retry the same in-memory audio on the next PC or this phone
@@ -34,6 +35,11 @@ translation feature locally. PC credentials are encrypted by Android
 Keystore. The experimental APK uses a separate package so it can be installed
 alongside upstream Hex. In-app account sign-in and device discovery are
 pending. Phone-to-PC inference needs verification on a physical device.
+
+On Windows, [copy the Android pairing link](../../scripts/copy-android-pairing-link.ps1)
+from PowerShell with `.\scripts\copy-android-pairing-link.ps1`. The link contains a
+single-use grant that expires in five minutes. If a phone app does not open
+custom links, paste it into Hex Remote or scan the desktop QR there.
 
 Settings are `remote_dictation.enabled`, `.port` (47821 by default), and
 `.process_transcripts` (off). Each has a release `hex settings` key. The
