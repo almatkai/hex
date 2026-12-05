@@ -470,7 +470,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Label(stringResource(R.string.labs_dictation), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
-                            if (BuildConfig.REMOTE_DICTATION) RemoteSettings()
+                            if (BuildConfig.REMOTE_DICTATION) {
+                                FloatingDictationSettings()
+                                RemoteSettings()
+                            }
                             Card {
                                 val size = ModelStore.english.megabytes
                                                 // Its line says what the download is and what stays as it was, and is never cut off, however
