@@ -36,6 +36,11 @@ Keystore. The experimental APK uses a separate package so it can be installed
 alongside upstream Hex. In-app account sign-in and device discovery are
 pending. Phone-to-PC inference needs verification on a physical device.
 
+On Windows, [copy the Android pairing link](../../scripts/copy-android-pairing-link.ps1)
+from PowerShell with `.\scripts\copy-android-pairing-link.ps1`. The link contains a
+single-use grant that expires in five minutes. If a phone app does not open
+custom links, paste it into Hex Remote or scan the desktop QR there.
+
 Settings are `remote_dictation.enabled`, `.port` (47821 by default), and
 `.process_transcripts` (off). Each has a release `hex settings` key. The
 listener is app-owned on Windows, Linux and macOS; service helpers do not
