@@ -1,0 +1,19 @@
+<resources>
+    <string name="floating_title">Floating dictation</string>
+    <string name="floating_detail">Show a Hex microphone button above your current keyboard.</string>
+    <string name="floating_accessibility">Accessibility</string>
+    <string name="floating_access_description">Detects the visible keyboard and inserts your dictated text into the focused field.</string>
+    <string name="floating_overlay">Display over other apps</string>
+    <string name="floating_overlay_description">Allows the Hex button and recording controls to appear over your apps.</string>
+    <string name="floating_microphone">Microphone</string>
+    <string name="floating_ready">Granted</string>
+    <string name="floating_allow">Allow</string>
+    <string name="floating_start">Dictate with Hex</string>
+    <string name="floating_cancel">Cancel dictation</string>
+    <string name="floating_finish">Insert dictated text</string>
+    <string name="floating_listening">Listening</string>
+    <string name="floating_transcribing">Transcribing</string>
+    <string name="floating_mic_required">Allow the microphone in Hex → Labs → Floating dictation.</string>
+    <string name="floating_start_failed">Couldn’t open the microphone. Try again.</string>
+    <string name="floating_copy">Copy transcript</string>
+</resources>

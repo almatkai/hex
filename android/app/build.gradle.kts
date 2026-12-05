@@ -161,7 +161,7 @@ android {
             signingConfig = signingConfigs.getByName("preview")
             matchingFallbacks += "release"
             buildConfigField("boolean", "REMOTE_DICTATION", "true")
-            versionNameSuffix = "-remote.1"
+            versionNameSuffix = "-remote.2"
         }
     }
     sourceSets["debug"].java.srcDir("src/play/java")

@@ -578,6 +578,7 @@ internal fun lastDictationLines(t: DictationTimes?): String = buildString {
     val mark = if (t.tick) "✓" else "the 1-minute stop"
     append(when (t.place) {
         DictationPlace.Keyboard -> "  in the keyboard"
+        DictationPlace.Floating -> "  from the floating button"
         DictationPlace.Home -> "  on Home"
         DictationPlace.QuickSettings -> "  from Quick Settings"
         DictationPlace.SpeechRequest -> "  for another app's speech request"
