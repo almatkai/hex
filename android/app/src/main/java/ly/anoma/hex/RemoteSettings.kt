@@ -17,9 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,16 +33,17 @@ import ly.anoma.hex.speech.RemotePairing
 import ly.anoma.hex.speech.pairRemote
 
 @Composable
-internal fun RemoteSettings() {
+internal fun RemoteSettings(link: String? = null) {
     val context = LocalContext.current
     val storage = remember(context) { RemoteDevices(context) }
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(storage.enabled) }
     var phoneOnly by remember { mutableStateOf(storage.phoneOnly) }
     var devices by remember { mutableStateOf(emptyList<RemoteDevice>()) }
-    var pairing by remember { mutableStateOf<RemotePairing?>(null) }
+    val incoming = remember(link) { link?.let { runCatching { RemotePairing.parse(it) }.getOrNull() } }
+    var pairing by remember(link) { mutableStateOf(incoming) }
     var name by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf<Int?>(null) }
+    var note by remember(link) { mutableStateOf(if (link != null && incoming == null) R.string.remote_bad_pairing else null) }
     var busy by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
 
@@ -58,6 +62,7 @@ internal fun RemoteSettings() {
         work {
             devices = withContext(Dispatchers.IO) { storage.read() }
             loaded = true
+            if (link != null && incoming == null) note = R.string.remote_bad_pairing
         }
     }
     fun save(list: List<RemoteDevice>) = work {
@@ -69,6 +74,12 @@ internal fun RemoteSettings() {
             pairing = withContext(Dispatchers.IO) { RemotePairing.parse(readPairingQr(context, uri)) }
         }
     }
+    val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { text ->
+            work(R.string.remote_bad_pairing) { pairing = RemotePairing.parse(text) }
+        }
+    }
+    val prompt = stringResource(R.string.remote_camera_prompt)
     Card {
         Toggle(stringResource(R.string.remote_title), stringResource(R.string.remote_detail), enabled, enabled = !busy,
             noteLines = Int.MAX_VALUE) {
@@ -76,7 +87,7 @@ internal fun RemoteSettings() {
             enabled = it
             if (!it) pairing = null
         }
-        if (enabled) {
+        if (enabled || pairing != null) {
             Rule()
             Toggle(stringResource(R.string.remote_phone_only), stringResource(R.string.remote_phone_detail),
                 phoneOnly, noteLines = Int.MAX_VALUE) { storage.phoneOnly = it; phoneOnly = it }
@@ -96,7 +107,11 @@ internal fun RemoteSettings() {
             Rule()
             Entry(stringResource(R.string.remote_pair_title), stringResource(R.string.remote_pair_detail),
                 value = "", noteLines = Int.MAX_VALUE)
-            if (!busy && loaded && devices.size < 8) {
+            if (!busy && loaded && (devices.size < 8 || devices.any { it.url == pairing?.url })) {
+                Action(stringResource(R.string.remote_scan)) {
+                    scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
+                }
                 Row(Modifier.padding(horizontal = 4.dp)) {
                     Action(stringResource(R.string.remote_paste)) {
                         work(R.string.remote_bad_pairing) {
@@ -119,6 +134,8 @@ internal fun RemoteSettings() {
                                     storage.write(updated)
                                     updated
                                 }
+                                storage.enabled = true
+                                enabled = true
                                 pairing = null
                                 name = ""
                             }
@@ -144,6 +161,7 @@ private fun readPairingQr(context: Context, uri: Uri): String {
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
         val source = RGBLuminanceSource(width, height, pixels)
-        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+        val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
     } finally { bitmap.recycle() }
 }

@@ -20,7 +20,8 @@ Labs › Remote dictation                       // remote.enable
    └─ phone stream -> existing stream owner -> dictation yields first
 
 Android Labs › Remote dictation
-├─ Sign in to Tailscale on both devices -> pair with copied payload or QR image
+├─ Sign in to Tailscale on both devices -> scan the PC QR inside Hex or paste its payload
+├─ Open a hex-remote://pair link -> review the PC address and confirm pairing
 ├─ Reorder paired PCs -> first compatible reachable PC gets the recording
 ├─ Speak into the Hex keyboard -> remote partials preview, final inserts once
 ├─ PC can't finish -> retry the same in-memory audio on the next PC or this phone
