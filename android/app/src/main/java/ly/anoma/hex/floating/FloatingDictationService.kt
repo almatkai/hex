@@ -88,11 +88,12 @@ class FloatingDictationService : AccessibilityService() {
             return
         }
         val active = session
-        if (active != null && editor() != active.target) { end(); return }
         val ime = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         val bounds = Rect()
         ime?.getBoundsInScreen(bounds)
-        if (active == null && (bounds.isEmpty || editor() == null)) { hide(); return }
+        val target = if (bounds.isEmpty) null else editor()
+        if (active != null && target != active.target) { end(); return }
+        if (target == null) { hide(); return }
         if (panel == null && !bounds.isEmpty) show(bounds)
         val layout = position
         val view = panel

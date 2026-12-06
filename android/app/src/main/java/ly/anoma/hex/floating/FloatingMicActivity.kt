@@ -13,6 +13,8 @@ class FloatingMicActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // An invisible window may pass touches to another app on Android 12+.
+        window.attributes = window.attributes.apply { alpha = 0f }
         setContentView(FrameLayout(this))
     }
 
