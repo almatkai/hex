@@ -28,6 +28,15 @@ Android Labs › Remote dictation
 └─ Transcribe on this phone -> use the installed or bundled phone model
 ```
 
+**Labs → Floating dictation** is a separate Android opt-in. It asks for
+Accessibility, Display over other apps, and Microphone. Over a visible Android
+keyboard and an editable non-password field, Hex offers a floating voice
+button. Tap it to open the waveform, cancel, and insert controls. The
+flow uses the same remote order and phone fallback as the Hex keyboard.
+It cancels when the editor changes and checks the original field before
+inserting. If the editor refuses insertion, the overlay can offer a manual
+copy for one minute. [Android service](../../android/app/src/main/java/ly/anoma/hex/floating/FloatingDictationService.kt).
+
 The Android client streams 16 kHz mono PCM in 200 ms chunks, uses a one-minute
 recording cap, and retains the capture in memory for fallback. It skips
 remote hosts configured for a different fixed language and runs the phone's

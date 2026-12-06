@@ -84,7 +84,7 @@ internal class Silenced(private val rate: Int = 16_000) {
 private val jobs = AtomicLong()
 
 /** Where a dictation was made, for Labs › Diagnostics' last dictation. */
-internal enum class DictationPlace { Keyboard, Home, QuickSettings, SpeechRequest }
+internal enum class DictationPlace { Keyboard, Floating, Home, QuickSettings, SpeechRequest }
 
 /** The speech model when ✓ was tapped: loaded before the dictation, loaded while the person spoke, still loading
  * (ready [DictationTimes.modelReadyMs] after ✓), loaded by the decode itself after ✓, or not known. */
@@ -258,7 +258,7 @@ internal class MicCapture(
     }
 
     private fun useRemote(ticket: Ticket) = BuildConfig.REMOTE_DICTATION &&
-        place == DictationPlace.Keyboard && devices.enabled && devices.hasDevices &&
+        (place == DictationPlace.Keyboard || place == DictationPlace.Floating) && devices.enabled && devices.hasDevices &&
             !devices.phoneOnly && !ticket.options.translate
 
     private fun startRemote(ticket: Ticket, pcm: ShortArray): RemoteAudio? {

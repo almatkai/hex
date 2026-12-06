@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The client binds its sockets to a VPN that routes the paired Tailscale IPv4. -->
     <application android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic">
         <activity android:name=".RemotePairingActivity" android:exported="true">
@@ -10,5 +11,16 @@
                 <data android:scheme="hex-remote" android:host="pair" />
             </intent-filter>
         </activity>
+        <activity android:name=".floating.FloatingMicActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@style/HexFloatingMic" />
+        <service android:name=".floating.FloatingDictationService"
+            android:label="@string/floating_title" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/floating_dictation_service" />
+        </service>
     </application>
 </manifest>
