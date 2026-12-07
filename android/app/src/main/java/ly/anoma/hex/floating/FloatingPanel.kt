@@ -32,7 +32,9 @@ internal class FloatingPanel(
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
-    private val surface = 0xff202630.toInt()
+    // Solid and a step lighter than most dark apps, with an outline, so the panel never reads as see-through.
+    private val surface = 0xff2c3440.toInt()
+    private val outline = 0xff4a5564.toInt()
     private val ink = 0xffe7eef5.toInt()
     private val accent = 0xff8ae2cb.toInt()
     private val startButton = Wave(context, accent).apply {
@@ -136,6 +138,7 @@ internal class FloatingPanel(
     private fun background(fill: Int): RippleDrawable {
         val shape = GradientDrawable().apply {
             setColor(fill)
+            if (fill == surface) setStroke(dp(1), outline)
             cornerRadius = dp(17).toFloat()
         }
         return RippleDrawable(ColorStateList.valueOf(0x28ffffff), shape, null)
