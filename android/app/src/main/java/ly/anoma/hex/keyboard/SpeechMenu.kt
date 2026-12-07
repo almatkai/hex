@@ -1,15 +1,19 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import ly.anoma.hex.BuildConfig
+import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.RemoteDevices
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -28,6 +32,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var direct = false
     private val prefs get() = ime.preferences
+    private val remote by lazy { RemoteDevices(context) }
     init { addView(body); isFillViewport = true }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
     private fun s(id: Int) = context.getString(id)
@@ -66,6 +71,23 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // Hex Remote: where dictation is transcribed, from the keyboard and the floating panel alike. With
+                // no PC linked, the row opens Hex to link one.
+                if (BuildConfig.REMOTE_DICTATION) {
+                    val linked = remote.enabled && remote.hasDevices
+                    val where = when {
+                        !linked -> s(R.string.remote_menu_unlinked)
+                        remote.phoneOnly -> s(R.string.remote_menu_phone)
+                        else -> s(R.string.remote_menu_pc)
+                    }
+                    row(s(R.string.remote_menu_where), where) {
+                        if (linked) { remote.phoneOnly = !remote.phoneOnly; home() }
+                        else {
+                            close()
+                            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }
                 if (prefs.translation && prefs.translatable)
                     row(s(R.string.keyboard_menu_next_dictation),
                         more(s(if (ime.nextEnglish != false) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken))) {
