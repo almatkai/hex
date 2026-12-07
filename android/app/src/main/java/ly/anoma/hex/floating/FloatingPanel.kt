@@ -1,5 +1,6 @@
 package ly.anoma.hex.floating
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -7,11 +8,14 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.LinearLayout
 import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.speech.SpeechPhase
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -21,7 +25,13 @@ internal class FloatingPanel(
     cancel: () -> Unit,
     finish: () -> Unit,
     copy: () -> Unit,
+    /** The finger's travel since it went down, and whether it has just lifted. */
+    private val drag: (dx: Int, dy: Int, done: Boolean) -> Unit,
 ) : LinearLayout(context) {
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
     private val surface = 0xff202630.toInt()
     private val ink = 0xffe7eef5.toInt()
     private val accent = 0xff8ae2cb.toInt()
@@ -75,6 +85,39 @@ internal class FloatingPanel(
     }
 
     fun level(value: Float) = waveform.level(value)
+
+    // A tap still reaches the buttons; once the finger travels past the touch slop the panel takes the
+    // gesture (the button gets a cancel) and follows the finger.
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        track(event)
+        return dragging
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        track(event)
+        return true
+    }
+
+    private fun track(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downX
+                val dy = event.rawY - downY
+                if (!dragging && hypot(dx, dy) > slop) dragging = true
+                if (dragging) drag(dx.roundToInt(), dy.roundToInt(), false)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragging) drag((event.rawX - downX).roundToInt(), (event.rawY - downY).roundToInt(), true)
+                dragging = false
+            }
+        }
+    }
 
     private fun button(label: String, description: Int, fill: Int, color: Int, action: () -> Unit) =
         TextView(context).apply {
