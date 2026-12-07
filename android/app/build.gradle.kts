@@ -89,6 +89,9 @@ val requirePreviewKey by tasks.registering {
 // A Hex Preview build's number: android/scripts/preview-release.sh passes the count of dev's commits up to the
 // commit it builds, which only grows. A local build without it is build 1 and updates to any published one.
 val previewBuild = providers.gradleProperty("hexPreviewBuild").orNull?.toInt() ?: 1
+// Hex Remote's build number: raise it for every APK handed out, so it installs over the previous one
+// (versionCode 6009 for 0.2.3-remote.9).
+val remoteBuild = 9
 val previewChannel = providers.gradleProperty("hexPreviewChannel").orNull
     ?: "https://raw.githubusercontent.com/anomalyco/hex/android-preview/latest.json"
 // Send feedback's Bellhop report key (gradle.properties, or -PhexFeedbackKey=…): publishable, it can only send feedback
@@ -161,7 +164,7 @@ android {
             signingConfig = signingConfigs.getByName("preview")
             matchingFallbacks += "release"
             buildConfigField("boolean", "REMOTE_DICTATION", "true")
-            versionNameSuffix = "-remote.2"
+            versionNameSuffix = "-remote.$remoteBuild"
         }
     }
     sourceSets["debug"].java.srcDir("src/play/java")
@@ -191,6 +194,11 @@ androidComponents {
     onVariants(selector().withBuildType("preview")) { variant ->
         val name = "${android.defaultConfig.versionName}-preview.$previewBuild"
         variant.outputs.forEach { it.versionCode.set(previewBuild); it.versionName.set(name) }
+    }
+    // Each Hex Remote build needs a higher versionCode than the last, or phone installers such as
+    // OnePlus/ColorOS quietly refuse it as an update over the installed copy.
+    onVariants(selector().withBuildType("remote")) { variant ->
+        variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! * 1000 + remoteBuild) }
     }
 }
 

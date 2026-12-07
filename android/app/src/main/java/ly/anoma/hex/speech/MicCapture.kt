@@ -371,6 +371,10 @@ internal class MicCapture(
                 val engineNote = when {
                     result != null -> context.getString(R.string.remote_used, result.device)
                     ticket.remoteResult != null -> context.getString(R.string.remote_phone_fallback)
+                    // Hex Remote says where every dictation was transcribed, so a phone-only one is never a mystery.
+                    BuildConfig.REMOTE_DICTATION && (place == DictationPlace.Keyboard || place == DictationPlace.Floating) ->
+                        heard?.note ?: context.getString(
+                            if (ticket.spent?.ran == RanOn.Faster) R.string.remote_phone_fast else R.string.remote_phone_standard)
                     else -> heard?.note
                 }
                 when (val text = raw?.let { SpokenText.format(it, options) }) {

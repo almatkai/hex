@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -40,6 +41,8 @@ class FloatingDictationService : AccessibilityService() {
     private var session: Session? = null
     private var uncopied: String? = null
     private var nextSession = 0
+    private var keyboardTop = 0
+    private var dragOrigin: Point? = null
     private val refreshWindow = Runnable { refresh() }
     private val forgetTranscript = Runnable { uncopied = null; refresh() }
     private val preferences = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
@@ -88,45 +91,85 @@ class FloatingDictationService : AccessibilityService() {
             return
         }
         val active = session
+        if (active != null) {
+            // Starting the microphone hides the keyboard on many phones (OnePlus among them), so while
+            // recording the panel stays put and only leaving the text field's app ends the session.
+            if (!stillThere(active.target)) end()
+            return
+        }
         val ime = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         val bounds = Rect()
         ime?.getBoundsInScreen(bounds)
         val target = if (bounds.isEmpty) null else editor()
-        if (active != null && target != active.target) { end(); return }
         if (target == null) { hide(); return }
-        if (panel == null && !bounds.isEmpty) show(bounds)
+        keyboardTop = bounds.top
+        if (panel == null) show()
         val layout = position
         val view = panel
-        if (view != null && layout != null) {
-            if (!bounds.isEmpty) {
-                val top = (bounds.top - dp(76)).coerceAtLeast(dp(12))
-                if (layout.y != top) {
-                    layout.y = top
-                    runCatching { manager.updateViewLayout(view, layout) }.onFailure { hide() }
-                }
+        if (view != null && layout != null && dragOrigin == null) {
+            val x = placedX()
+            val y = placedY()
+            if (layout.x != x || layout.y != y) {
+                layout.x = x
+                layout.y = y
+                runCatching { manager.updateViewLayout(view, layout) }.onFailure { hide() }
             }
-            if (active == null) view.idle(uncopied != null)
+            view.idle(uncopied != null)
         }
     }
 
-    private fun show(ime: Rect) {
-        val view = FloatingPanel(this, ::start, { end() }, { session?.capture?.finish() }, ::copy)
+    /** The text field's app still has a window on screen and the field itself still exists. */
+    private fun stillThere(target: AccessibilityNodeInfo): Boolean {
+        val app = target.packageName ?: return false
+        return target.refresh() && windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName == app }
+    }
+
+    private fun screen(): Rect = Rect(manager.currentWindowMetrics.bounds)
+
+    private fun placedX(): Int {
+        val width = panel?.width?.takeIf { it > 0 } ?: dp(56)
+        return prefs.getInt(PANEL_X, dp(16)).coerceIn(0, maxOf(0, screen().width() - width))
+    }
+
+    private fun placedY(): Int {
+        val height = panel?.height?.takeIf { it > 0 } ?: dp(60)
+        return (keyboardTop - prefs.getInt(PANEL_LIFT, dp(76))).coerceIn(dp(12), maxOf(dp(12), screen().height() - height))
+    }
+
+    private fun show() {
+        val view = FloatingPanel(this, ::start, { end() }, { session?.capture?.finish() }, ::copy, ::drag)
         val layout = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = dp(16)
-            y = (ime.top - dp(76)).coerceAtLeast(dp(12))
+            x = placedX()
+            y = placedY()
             title = getString(R.string.floating_title)
         }
         runCatching { manager.addView(view, layout) }.onSuccess { panel = view; position = layout }
+    }
+
+    /** Moves the panel by the finger's travel since it went down; on release, remembers the spot next to the keyboard. */
+    private fun drag(dx: Int, dy: Int, done: Boolean) {
+        val view = panel ?: return
+        val layout = position ?: return
+        val origin = dragOrigin ?: Point(layout.x, layout.y).also { dragOrigin = it }
+        val area = screen()
+        layout.x = (origin.x + dx).coerceIn(0, maxOf(0, area.width() - view.width))
+        layout.y = (origin.y + dy).coerceIn(0, maxOf(0, area.height() - view.height))
+        runCatching { manager.updateViewLayout(view, layout) }
+        if (done) {
+            dragOrigin = null
+            prefs.edit().putInt(PANEL_X, layout.x).putInt(PANEL_LIFT, keyboardTop - layout.y).apply()
+        }
     }
 
     private fun hide() {
         panel?.let { runCatching { manager.removeViewImmediate(it) } }
         panel = null
         position = null
+        dragOrigin = null
     }
 
     private fun start() {
@@ -154,7 +197,7 @@ class FloatingDictationService : AccessibilityService() {
 
     internal fun microphoneVisible(activity: FloatingMicActivity, id: Int) {
         val request = session
-        if (request == null || request.id != id || !allowed() || editor() != request.target) {
+        if (request == null || request.id != id || !allowed() || !stillThere(request.target)) {
             activity.finish()
             return
         }
@@ -192,7 +235,9 @@ class FloatingDictationService : AccessibilityService() {
     }
 
     private fun insert(original: AccessibilityNodeInfo, text: String): Boolean {
-        val target = editor()?.takeIf { it == original } ?: return false
+        // With the keyboard hidden by the microphone, the field may no longer report input focus.
+        val target = editor()?.takeIf { it == original }
+            ?: original.takeIf { it.refresh() && it.isEditable && !it.isPassword } ?: return false
         if (Build.VERSION.SDK_INT >= 33) {
             val input = inputMethod
             val connection = input?.currentInputConnection
@@ -231,6 +276,8 @@ class FloatingDictationService : AccessibilityService() {
     companion object {
         internal const val PREFERENCES = "floating-dictation"
         internal const val ENABLED = "enabled"
+        private const val PANEL_X = "panel-x"
+        private const val PANEL_LIFT = "panel-lift"
         internal var current: FloatingDictationService? = null
             private set
     }
