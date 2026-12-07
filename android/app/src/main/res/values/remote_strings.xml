@@ -24,5 +24,7 @@
     <string name="remote_menu_pc">PC</string>
     <string name="remote_menu_phone">Phone</string>
     <string name="remote_menu_unlinked">Phone · link a PC</string>
+    <string name="remote_phone_standard">Transcribed on this phone · Whisper</string>
+    <string name="remote_phone_fast">Transcribed on this phone · fast English model</string>
     <string name="remote_phone_fallback">PC unavailable · transcribed on this phone</string>
 </resources>
