@@ -90,8 +90,8 @@ val requirePreviewKey by tasks.registering {
 // commit it builds, which only grows. A local build without it is build 1 and updates to any published one.
 val previewBuild = providers.gradleProperty("hexPreviewBuild").orNull?.toInt() ?: 1
 // Hex Remote's build number: raise it for every APK handed out, so it installs over the previous one
-// (versionCode 6006 for 0.2.3-remote.6).
-val remoteBuild = 6
+// (versionCode 6007 for 0.2.3-remote.7).
+val remoteBuild = 7
 val previewChannel = providers.gradleProperty("hexPreviewChannel").orNull
     ?: "https://raw.githubusercontent.com/anomalyco/hex/android-preview/latest.json"
 // Send feedback's Bellhop report key (gradle.properties, or -PhexFeedbackKey=…): publishable, it can only send feedback
