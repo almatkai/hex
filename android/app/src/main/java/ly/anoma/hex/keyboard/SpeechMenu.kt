@@ -63,7 +63,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     fun back() {
         when {
             page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct -> close()
-            page == Page.PcModel -> show(Page.Where)
+            page == Page.PcModel -> home()
             else -> home()
         }
     }
@@ -115,10 +115,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 // Hex Remote: where dictation is transcribed, from the keyboard and the floating panel alike, and
                 // whether the PC answers right now. With no PC linked, the row opens Hex to link one.
                 if (BuildConfig.REMOTE_DICTATION) {
+                    val status = if (linked && !remote.phoneOnly) pcStatus() else null
                     val where = when {
                         !linked -> s(R.string.remote_menu_unlinked)
                         remote.phoneOnly -> more(s(R.string.remote_menu_phone))
-                        else -> more(s(when (pcStatus()) {
+                        else -> more(s(when (status) {
                             is RemoteStatus.Online -> R.string.remote_menu_connected
                             is RemoteStatus.Offline -> R.string.remote_menu_offline
                             null -> if (probing) R.string.remote_menu_checking else R.string.remote_menu_offline
@@ -130,6 +131,14 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                             close()
                             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
+                    }
+                    // The PC model for the dictation language gets its own row, under the language it names.
+                    if (status is RemoteStatus.Online && status.switchable) {
+                        val language = prefs.spoken
+                        val picked = remote.model(language.code)
+                        val model = if (picked == ON_PHONE) s(R.string.remote_where_phone)
+                            else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
+                        row(context.getString(R.string.remote_model_for, language.label), more(model)) { show(Page.PcModel) }
                     }
                 }
                 if (prefs.translation && prefs.translatable)
@@ -183,15 +192,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 row(name, if (!remote.phoneOnly) chosen else "") { remote.phoneOnly = false; show(next, keep = true) }
                 note(statusLine(status))
                 row(s(R.string.remote_where_phone), if (remote.phoneOnly) chosen else "") { remote.phoneOnly = true; show(next, keep = true) }
-                if (!remote.phoneOnly && status is RemoteStatus.Online) {
-                    val language = prefs.spoken
-                    if (status.switchable) {
-                        val picked = remote.model(language.code)
-                        val model = if (picked == ON_PHONE) s(R.string.remote_where_phone) else
-                            status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
-                        row(context.getString(R.string.remote_model_for, language.label), more(model)) { show(Page.PcModel) }
-                    } else note(s(R.string.remote_model_update))
-                }
+                if (!remote.phoneOnly && status is RemoteStatus.Online && !status.switchable) note(s(R.string.remote_model_update))
                 row(s(R.string.remote_check_again), "") { pcStatus(force = true); show(next, keep = true) }
             }
             // One choice per dictation language: change Language, then choose its model here.
@@ -201,14 +202,14 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 val picked = remote.model(language.code)
                 row(s(R.string.remote_model_pc_choice),
                     if (picked != ON_PHONE && models.none { it.id == picked }) chosen else "") {
-                    remote.setModel(language.code, null); show(Page.Where)
+                    remote.setModel(language.code, null); home()
                 }
                 models.forEach { model ->
-                    row(model.name, if (picked == model.id) chosen else "") { remote.setModel(language.code, model.id); show(Page.Where) }
+                    row(model.name, if (picked == model.id) chosen else "") { remote.setModel(language.code, model.id); home() }
                 }
                 // For a language the PC's models write badly: it stays on this phone while the others go to the PC.
                 row(s(R.string.remote_where_phone), if (picked == ON_PHONE) chosen else "") {
-                    remote.setModel(language.code, ON_PHONE); show(Page.Where)
+                    remote.setModel(language.code, ON_PHONE); home()
                 }
                 if (models.isEmpty()) note(context.getString(R.string.remote_model_none, language.label))
             }
