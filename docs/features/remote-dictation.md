@@ -25,22 +25,40 @@ Android Labs › Remote dictation
 ├─ Reorder paired PCs -> first compatible reachable PC gets the recording
 ├─ Speak into the Hex keyboard -> remote partials preview, final inserts once
 ├─ PC can't finish -> retry the same in-memory audio on the next PC or this phone
-└─ Transcribe on this phone -> use the installed or bundled phone model
+│  └─ the note under the text says why: Tailscale off, PC not reachable, unpaired, no model
+├─ Hex menu › Transcribe on -> PC · connected / not connected / checking…, or Phone
+│  ├─ the PC, with what it answers right now and the model it holds
+│  ├─ PC model for <language> -> PC's choice, one of its installed models, or This phone
+│  └─ This phone -> use the installed or bundled phone model
+└─ PC holds another model or language -> POST /selection, wait up to 20 s, then stream
 ```
+
+The phone names its dictation language, and the model chosen for it if any, when
+it opens a stream. A Windows PC that holds something else switches to it as if
+it had been picked there: `POST /selection?language=xx[&model=id]` answers at
+once, the app loads the model, and the phone keeps recording and sends the
+audio once the stream opens. `GET /selection` lists the held selection and the
+installed models with their languages; only installed models can be chosen,
+and nothing downloads. Without a chosen model the PC uses its
+Switch-with-keyboard model for the language, else the held model if it knows
+the language, else its first installed model that does. macOS and Linux hosts
+answer `switchable: false` and keep their own selection.
 
 **Labs → Floating dictation** is a separate Android opt-in. It asks for
 Accessibility, Display over other apps, and Microphone. Over a visible Android
 keyboard and an editable non-password field, Hex offers a floating voice
 button. Tap it to open the waveform, cancel, and insert controls. The
+service records by itself, so the keyboard stays open; where Android refuses
+it the microphone, it records through a small activity as before, which
+hides the keyboard. The
 flow uses the same remote order and phone fallback as the Hex keyboard.
 It cancels when the editor changes and checks the original field before
 inserting. If the editor refuses insertion, the overlay can offer a manual
 copy for one minute. [Android service](../../android/app/src/main/java/ly/anoma/hex/floating/FloatingDictationService.kt).
 
 The Android client streams 16 kHz mono PCM in 200 ms chunks, uses a one-minute
-recording cap, and retains the capture in memory for fallback. It skips
-remote hosts configured for a different fixed language and runs the phone's
-translation feature locally. PC credentials are encrypted by Android
+recording cap, and retains the capture in memory for fallback. It runs the
+phone's translation feature locally. PC credentials are encrypted by Android
 Keystore. The experimental APK uses a separate package so it can be installed
 alongside upstream Hex. In-app account sign-in and device discovery are
 pending. Phone-to-PC inference needs verification on a physical device.
@@ -57,8 +75,9 @@ start it. Windows looks for an active Tailscale adapter before falling back
 to the Tailscale CLI. It binds only a validated Tailscale IPv4, never the local API port
 or a wildcard, and refuses peers outside the tailnet IP ranges. An exact
 allowlist excludes app control, microphone capture, meetings and model
-preparation. Only authenticated health/capabilities, whole WAV clips and
-the existing stream routes are exposed, plus code-gated pairing.
+preparation. Only authenticated health/capabilities, the selection routes,
+whole WAV clips and the existing stream routes are exposed, plus code-gated
+pairing.
 
 Phone results stay out of History and Paste Last and are never pasted by
 the PC. Optional processing reuses Global mode and its privacy choices;

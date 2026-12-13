@@ -2,6 +2,7 @@
 //! Never publish the loopback token, control routes, or a wildcard listener.
 mod devices;
 mod network;
+mod selection;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::*;
 pub(crate) use devices::Device;
 use devices::{Devices, MAX_PAIR_BYTES, PairRequest};
+pub(crate) use selection::take_requested as take_requested_selection;
 
 static CONFIG: LazyLock<RwLock<crate::app_settings::RemoteDictation>> =
     LazyLock::new(Default::default);
@@ -29,6 +31,7 @@ pub(crate) fn configure(settings: &crate::app_settings::AppSettings) {
         && crate::labs::Feature::RemoteDictation.on_this_os()
         && crate::labs::Feature::RemoteDictation.managed().is_none();
     *CONFIG.write().unwrap_or_else(|e| e.into_inner()) = config;
+    selection::configure(settings);
 }
 
 pub(crate) fn enabled() -> bool {
@@ -339,8 +342,8 @@ pub(super) fn peer_allowed(ip: IpAddr) -> bool {
 
 fn allowed(method: &str, path: &str) -> bool {
     match (method, path) {
-        ("GET", "/health" | "/capabilities")
-        | ("POST", "/transcriptions" | "/streams" | "/pair") => true,
+        ("GET", "/health" | "/capabilities" | "/selection")
+        | ("POST", "/transcriptions" | "/streams" | "/pair" | "/selection") => true,
         _ => streams::stream_path(path).is_some_and(|(_, action)| {
             matches!(
                 (method, action),
@@ -410,14 +413,21 @@ fn request_under_gate(
             "stream"
         } else if path == "/transcriptions" {
             "transcription"
+        } else if path == "/selection" {
+            "selection"
         } else {
             "probe"
         },
         started: Instant::now(),
         outcome: "connection-closed".into(),
     });
-    // The remote caller cannot select or prepare another model. The standard
-    // service owns inference, fallback, cancellation and dictation priority.
+    // A paired phone may ask for an installed model and a language; the app
+    // switches as it does for its own picker. It never downloads one.
+    if path == "/selection" {
+        return respond(selection::respond(&request.method, &request.path));
+    }
+    // The remote caller cannot prepare another model for one request. The
+    // standard service owns inference, fallback, cancellation and priority.
     if path == "/transcriptions" {
         let Some(selection) = crate::transcription::engine::TranscriptionEngine::shared()
             .and_then(|e| e.held_selection())

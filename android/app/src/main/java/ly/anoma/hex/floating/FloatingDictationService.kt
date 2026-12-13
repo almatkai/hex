@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +27,8 @@ import ly.anoma.hex.R
 import ly.anoma.hex.keyboard.speechNote
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.LocalSpeech
+import ly.anoma.hex.speech.MIC_MUTED_NOTE
+import ly.anoma.hex.speech.MIC_UNAVAILABLE_NOTE
 import ly.anoma.hex.speech.MicCapture
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
@@ -43,6 +46,8 @@ class FloatingDictationService : AccessibilityService() {
     private var nextSession = 0
     private var keyboardTop = 0
     private var dragOrigin: Point? = null
+    /** Recording from the service failed since it connected, so dictations go through the activity. */
+    private var directBlocked = false
     private val refreshWindow = Runnable { refresh() }
     private val forgetTranscript = Runnable { uncopied = null; refresh() }
     private val preferences = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
@@ -183,6 +188,14 @@ class FloatingDictationService : AccessibilityService() {
         val request = Session(++nextSession, node)
         session = request
         panel?.recording(SpeechPhase.Opening)
+        // Recording from the service itself opens no window, so the text field keeps its focus and its keyboard.
+        if (!directBlocked && !prefs.getBoolean(DIRECT_BLOCKED, false)) listen(request, direct = true)
+        else openMicrophone(request)
+    }
+
+    /** The older way to the microphone, for a phone that gives an accessibility service only silence: an invisible
+     * activity keeps Hex in front while it records. Opening it takes the field's focus, so its keyboard hides. */
+    private fun openMicrophone(request: Session) {
         try {
             startActivity(Intent(this, FloatingMicActivity::class.java).putExtra("session", request.id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
@@ -203,12 +216,32 @@ class FloatingDictationService : AccessibilityService() {
         }
         if (request.capture != null) return
         request.activity = activity
+        listen(request, direct = false)
+    }
+
+    /** Records and transcribes [request]. [direct]: from this service, with no activity in front; when the phone
+     * hands it silence or no microphone at all, the same dictation starts over through the activity, and later ones
+     * go there straight away. */
+    private fun listen(request: Session, direct: Boolean) {
+        var mine: MicCapture? = null
         val capture = MicCapture(this, LocalSpeech(this), DictationPlace.Floating, update = { phase, note ->
-            if (session === request) {
-                if (phase == SpeechPhase.Idle) {
-                    end()
-                    speechNote(note)?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
-                } else panel?.recording(phase)
+            if (session === request && request.capture === mine) {
+                when {
+                    phase != SpeechPhase.Idle -> panel?.recording(phase)
+                    direct && (note == MIC_MUTED_NOTE || note == MIC_UNAVAILABLE_NOTE) -> {
+                        directBlocked = true
+                        // Silence is the phone's rule and stays; a microphone that wouldn't open may only be busy.
+                        if (note == MIC_MUTED_NOTE) prefs.edit().putBoolean(DIRECT_BLOCKED, true).apply()
+                        request.capture = null
+                        mine?.close()
+                        panel?.recording(SpeechPhase.Opening)
+                        openMicrophone(request)
+                    }
+                    else -> {
+                        end()
+                        speechNote(note)?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+                    }
+                }
             }
         }, meter = { panel?.level(it) }, insert = { text, _, _, _ ->
             if (session === request && !insert(request.target, text)) {
@@ -216,7 +249,8 @@ class FloatingDictationService : AccessibilityService() {
                 main.removeCallbacks(forgetTranscript)
                 main.postDelayed(forgetTranscript, 60_000)
             }
-        })
+        }, source = if (direct) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.MIC)
+        mine = capture
         request.capture = capture
         capture.start(speech.options(null))
     }
@@ -278,6 +312,8 @@ class FloatingDictationService : AccessibilityService() {
         internal const val ENABLED = "enabled"
         private const val PANEL_X = "panel-x"
         private const val PANEL_LIFT = "panel-lift"
+        /** This phone gave the service only silence, so it records through the activity. */
+        private const val DIRECT_BLOCKED = "direct-mic-blocked"
         internal var current: FloatingDictationService? = null
             private set
     }

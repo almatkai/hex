@@ -67,6 +67,9 @@ internal const val SILENCED_MS = 1000
 /** Said instead of "No speech heard" when [Silenced] ends a dictation. */
 internal const val MIC_MUTED_NOTE = "The phone muted the microphone"
 
+/** Said when the recorder wouldn't open or start. */
+internal const val MIC_UNAVAILABLE_NOTE = "Microphone unavailable. Try again."
+
 /** Whether a recording has so far read only exact zeros for [SILENCED_MS], fed its samples in order (leaving out the
  * head Labs › Dictation sounds zeroes itself). Once one sample isn't 0 it never is. */
 internal class Silenced(private val rate: Int = 16_000) {
@@ -128,6 +131,9 @@ internal class MicCapture(
     private val meter: (Float) -> Unit,
     /** The text, what was heard, the options it was written with and the field number [start] was given. */
     private val insert: (String, String, SpeechOptions, Int) -> Unit,
+    /** The floating panel records from its accessibility service, which Android gives the microphone only as a
+     * voice recognition source. */
+    private val source: Int = MediaRecorder.AudioSource.MIC,
 ) {
     private class Ticket(val options: SpeechOptions, val field: Int) {
         val job = jobs.incrementAndGet()
@@ -135,6 +141,8 @@ internal class MicCapture(
         @Volatile var cancelled = false
         @Volatile var remoteAudio: RemoteAudio? = null
         var remoteResult: Future<RemoteResult?>? = null
+        /** Why the PC didn't transcribe it, for the note under a dictation the phone transcribed instead. */
+        @Volatile var remoteProblem: RemoteProblem? = null
         /** The keyboard's field went away: its notes aren't shown in the next one. */
         var left = false
         var done = false
@@ -201,7 +209,7 @@ internal class MicCapture(
             } catch (_: SecurityException) {
                 complete(ticket, "Allow the microphone in Hex", failed = true)
             } catch (_: Exception) {
-                complete(ticket, "Microphone unavailable. Try again.", failed = true)
+                complete(ticket, MIC_UNAVAILABLE_NOTE, failed = true)
             }
         }
     }
@@ -259,7 +267,7 @@ internal class MicCapture(
 
     private fun useRemote(ticket: Ticket) = BuildConfig.REMOTE_DICTATION &&
         (place == DictationPlace.Keyboard || place == DictationPlace.Floating) && devices.enabled && devices.hasDevices &&
-            !devices.phoneOnly && !ticket.options.translate
+            !devices.phoneOnly && !ticket.options.translate && devices.model(ticket.options.spoken.code) != ON_PHONE
 
     private fun startRemote(ticket: Ticket, pcm: ShortArray): RemoteAudio? {
         if (!useRemote(ticket) || ticket.cancelled) return null
@@ -268,7 +276,9 @@ internal class MicCapture(
         if (ticket.cancelled) { audio.cancel(); return null }
         ticket.remoteResult = remote.submit<RemoteResult?> {
             val targets = runCatching { devices.read() }.getOrDefault(emptyList())
-            transcribeRemotely(context, targets, audio, ticket.options.spoken.code) { preview ->
+            val language = ticket.options.spoken.code
+            transcribeRemotely(context, targets, audio, RemoteWanted(language, devices.model(language)),
+                failed = { ticket.remoteProblem = it }) { preview ->
                 main.post {
                     if (active === ticket && !ticket.left && !ticket.cancelled &&
                         (phase == SpeechPhase.Listening || phase == SpeechPhase.Transcribing)) update(phase, preview)
@@ -370,7 +380,13 @@ internal class MicCapture(
                 val raw = result?.text ?: heard?.text
                 val engineNote = when {
                     result != null -> context.getString(R.string.remote_used, result.device)
-                    ticket.remoteResult != null -> context.getString(R.string.remote_phone_fallback)
+                    ticket.remoteResult != null -> context.getString(when (ticket.remoteProblem) {
+                        RemoteProblem.NoTailscale -> R.string.remote_fallback_tailscale
+                        RemoteProblem.Unreachable -> R.string.remote_fallback_unreachable
+                        RemoteProblem.Unpaired -> R.string.remote_fallback_unpaired
+                        RemoteProblem.NoModel -> R.string.remote_fallback_model
+                        RemoteProblem.Failed, null -> R.string.remote_phone_fallback
+                    })
                     // Hex Remote says where every dictation was transcribed, so a phone-only one is never a mystery.
                     BuildConfig.REMOTE_DICTATION && (place == DictationPlace.Keyboard || place == DictationPlace.Floating) ->
                         heard?.note ?: context.getString(
@@ -411,7 +427,7 @@ internal class MicCapture(
         check(minBuffer > 0)
         val pcm = ShortArray(rate * 60)
         val record = AudioRecord.Builder()
-            .setAudioSource(MediaRecorder.AudioSource.MIC)
+            .setAudioSource(source)
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             // Two seconds, so the reader can fall behind while an earlier dictation transcribes.

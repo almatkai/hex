@@ -88,6 +88,8 @@ Remote listener
 ├─ POST /pair                         // one-use pairing code, bounded JSON
 ├─ GET /health                        // bearer token required
 ├─ GET /capabilities                  // bearer token required
+├─ GET /selection                     // held model/language, installed models
+├─ POST /selection?language=&model=   // ask the PC to hold another (Windows)
 ├─ POST /transcriptions               // bearer token + WAV
 └─ /streams                           // bearer token on every request
    ├─ POST /streams                   // create
@@ -103,6 +105,21 @@ version fields. Capabilities uses the local API shape but reports
 `control`, `developerControl`, `serviceCapture`, and `dictationPartials`
 false. `outputProcessing` reflects the remote processing setting and the
 installed desktop processor.
+
+### Selection
+
+`GET /selection` answers `{"model","language","loaded","switchable","models":[{"id","name","languages"}]}`:
+the selection Hex holds, whether its engine has it loaded, and the installed
+models. `POST /selection?language=xx[&model=id]` asks Hex to hold a language,
+and a model for it: the named one, else the Switch-with-keyboard model for the
+language, else the held model if it knows the language, else the first
+installed model that does. It answers **200** `{"model","language","ready"}`
+at once; the app then switches as if the model had been picked there, and a
+stream for that selection opens once it is loaded. Only installed models are
+chosen; nothing downloads. Refusals: **400** `invalid-request` or
+`unknown-model`, **409** `model-unavailable`, `no-model-for-language`,
+`unsupported-language`, and, on macOS and Linux hosts, which keep their own
+selection and report `switchable: false`, `selection-fixed`.
 
 ### Whole clips
 
