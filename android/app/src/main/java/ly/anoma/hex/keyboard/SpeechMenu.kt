@@ -3,7 +3,6 @@ package ly.anoma.hex.keyboard
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -16,9 +15,9 @@ import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.ON_PHONE
 import ly.anoma.hex.speech.RemoteDevices
+import ly.anoma.hex.speech.RemoteLink
 import ly.anoma.hex.speech.RemoteProblem
 import ly.anoma.hex.speech.RemoteStatus
-import ly.anoma.hex.speech.remoteStatus
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -74,27 +73,18 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
 
     /** Hex Remote: whether dictation reaches a linked PC. */
     private val linked get() = remote.enabled && remote.hasDevices
-    private var probing = false
+    private val probing get() = RemoteLink.checking
+    /** A newer answer from the PC, also after Tailscale went off or came back: the page showing it redraws. */
+    private val answered = {
+        if (isAttachedToWindow && (page == Page.Home || page == Page.Where || page == Page.PcModel)) show(page, keep = true)
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); RemoteLink.listen(answered) }
+    override fun onDetachedFromWindow() { RemoteLink.forget(answered); super.onDetachedFromWindow() }
 
-    /** What the preferred PC last answered, or null until it has: asked off the main thread, kept for a few seconds,
-     * and the page it is shown on redraws when a newer answer arrives. [force]: Check again. */
+    /** What the preferred PC last answered, or null until it has ([RemoteLink]). [force]: Check again. */
     private fun pcStatus(force: Boolean = false): RemoteStatus? {
-        val last = pcAnswer
-        val fresh = last != null && !force && SystemClock.elapsedRealtime() - last.at < 10_000
-        if (!fresh && !probing) {
-            probing = true
-            val app = context.applicationContext
-            Thread({
-                val device = runCatching { RemoteDevices(app).read().firstOrNull() }.getOrNull()
-                val status = device?.let { remoteStatus(app, it) }
-                post {
-                    probing = false
-                    pcAnswer = PcAnswer(SystemClock.elapsedRealtime(), status)
-                    if (isAttachedToWindow && (page == Page.Home || page == Page.Where || page == Page.PcModel)) show(page, keep = true)
-                }
-            }, "Hex remote status").start()
-        }
-        return if (force) null else last?.status
+        RemoteLink.touch(context, force)
+        return RemoteLink.status
     }
 
     private fun statusLine(status: RemoteStatus?) = when (status) {
@@ -258,5 +248,3 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
 }
 
 /** The preferred PC's last answer ([status] null: no PC could be read) and when it came, shared by the process's menus. */
-private class PcAnswer(val at: Long, val status: RemoteStatus?)
-private var pcAnswer: PcAnswer? = null

@@ -153,6 +153,8 @@ class FloatingDictationService : AccessibilityService() {
             title = getString(R.string.floating_title)
         }
         runCatching { manager.addView(view, layout) }.onSuccess { panel = view; position = layout }
+        // Hex Remote: the button is on screen, so the PC is asked now and the next dictation finds it at once.
+        ly.anoma.hex.speech.RemoteLink.touch(this)
     }
 
     /** Moves the panel by the finger's travel since it went down; on release, remembers the spot next to the keyboard. */

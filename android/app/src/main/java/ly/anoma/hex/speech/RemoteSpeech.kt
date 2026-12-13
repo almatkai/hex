@@ -26,6 +26,9 @@ private const val CHUNK_SAMPLES = 3200
 private const val MAX_RESPONSE = 512L * 1024
 /** How long a PC may take to load the model a dictation asked for before the phone transcribes it itself. */
 private const val MODEL_SWITCH_MS = 20_000L
+/** How often a dictation tries its PCs again while none is there, and for how long a short one keeps trying. */
+private const val RETRY_EVERY_MS = 700L
+private const val RETRY_FOR_MS = 3_000L
 
 private fun client(context: Context, url: HttpUrl): OkHttpClient {
     val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -78,6 +81,7 @@ internal class RemoteAudio(val pcm: ShortArray, private val clock: () -> Long = 
     private var finished = false
     private var cancelled = false
     private var deadline = Long.MAX_VALUE
+    private val began = clock()
     private var cancelNetwork: (() -> Unit)? = null
 
     fun publish(count: Int, end: Boolean = false) = synchronized(lock) {
@@ -99,6 +103,17 @@ internal class RemoteAudio(val pcm: ShortArray, private val clock: () -> Long = 
     fun onCancel(stop: (() -> Unit)?) {
         val stopNow = synchronized(lock) { cancelNetwork = stop; cancelled }
         if (stopNow) stop?.invoke()
+    }
+
+    /** Waits before the PCs are tried again, and says whether to: while the recording goes on, and for a short
+     * dictation until [RETRY_FOR_MS] after it began, so one spoken right after Tailscale came back still reaches
+     * the PC. Past that the phone transcribes it without more waiting. */
+    fun waitToRetry(): Boolean = synchronized(lock) {
+        fun open() = !cancelled && (!finished || clock() - began < RETRY_FOR_MS)
+        // Each recorded chunk wakes this lock: the wait is counted, not taken on trust.
+        val until = clock() + RETRY_EVERY_MS
+        while (open() && clock() < until) lock.wait(until - clock())
+        open()
     }
 
     fun isCancelled() = synchronized(lock) { cancelled }
@@ -145,19 +160,27 @@ private fun problemOf(error: Exception): RemoteProblem = when {
 internal fun transcribeRemotely(context: Context, devices: List<RemoteDevice>, audio: RemoteAudio,
                                 wanted: RemoteWanted, failed: (RemoteProblem) -> Unit = {},
                                 update: (String) -> Unit): RemoteResult? {
-    for (device in devices) {
-        if (audio.isCancelled() || audio.timeLeft() <= 0) return null
-        try {
-            return RemoteStream(context, device).run(audio, wanted, update)
-        } catch (error: IOException) {
-            // A new stream starts at sample zero. An ambiguous POST is never replayed in the old stream.
-            failed(problemOf(error))
-        } catch (_: org.json.JSONException) {
-            // A malformed or incompatible host response has the same fallback as an unavailable host.
-            failed(RemoteProblem.Failed)
+    while (true) {
+        var again = devices.isNotEmpty()
+        for (device in devices) {
+            if (audio.isCancelled() || audio.timeLeft() <= 0) return null
+            try {
+                return RemoteStream(context, device).run(audio, wanted, update)
+            } catch (error: IOException) {
+                // A new stream starts at sample zero. An ambiguous POST is never replayed in the old stream.
+                val problem = problemOf(error)
+                failed(problem)
+                again = again && (problem == RemoteProblem.NoTailscale || problem == RemoteProblem.Unreachable)
+            } catch (_: org.json.JSONException) {
+                // A malformed or incompatible host response has the same fallback as an unavailable host.
+                failed(RemoteProblem.Failed)
+                again = false
+            }
         }
+        // No PC was there: Tailscale may be coming back, or the PC waking. The recording goes on meanwhile and
+        // nothing is lost, so the PCs are tried again until it is over; a stream opened late gets it from the start.
+        if (!again || !audio.waitToRetry()) return null
     }
-    return null
 }
 
 /** A model installed on the PC and the languages it transcribes. */

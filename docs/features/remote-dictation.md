@@ -44,6 +44,17 @@ Switch-with-keyboard model for the language, else the held model if it knows
 the language, else its first installed model that does. macOS and Linux hosts
 answer `switchable: false` and keep their own selection.
 
+The phone keeps its link to the preferred PC current by itself
+([RemoteLink](../../android/app/src/main/java/ly/anoma/hex/speech/RemoteLink.kt)).
+It asks the PC whenever Hex is used (the keyboard or the floating button
+appears, a dictation starts, the menu opens) and at every change of the
+phone's network, which is how Tailscale going off and coming back shows; a PC
+that doesn't answer is asked again after 1, 2, 4 and 8 s. A dictation that
+finds no PC keeps trying every 0.7 s while it records, for at least its first
+3 s, and a stream opened late gets the recording from its start; after that
+the phone transcribes it. The PC's listener looks for its Tailscale address
+every 5 s and binds again when it returns.
+
 **Labs → Floating dictation** is a separate Android opt-in. It asks for
 Accessibility, Display over other apps, and Microphone. Over a visible Android
 keyboard and an editable non-password field, Hex offers a floating voice

@@ -273,6 +273,7 @@ internal class MicCapture(
         if (!useRemote(ticket) || ticket.cancelled) return null
         val audio = RemoteAudio(pcm)
         ticket.remoteAudio = audio
+        main.post { RemoteLink.touch(context) }
         if (ticket.cancelled) { audio.cancel(); return null }
         ticket.remoteResult = remote.submit<RemoteResult?> {
             val targets = runCatching { devices.read() }.getOrDefault(emptyList())
