@@ -29,6 +29,8 @@ fn remote_routes_are_an_exact_allowlist() {
     for (method, path) in [
         ("GET", "/health"),
         ("GET", "/capabilities"),
+        ("GET", "/selection"),
+        ("POST", "/selection"),
         ("POST", "/pair"),
         ("POST", "/transcriptions"),
         ("POST", "/streams"),

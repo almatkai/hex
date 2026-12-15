@@ -1,15 +1,23 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import ly.anoma.hex.BuildConfig
+import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.ON_PHONE
+import ly.anoma.hex.speech.RemoteDevices
+import ly.anoma.hex.speech.RemoteLink
+import ly.anoma.hex.speech.RemoteProblem
+import ly.anoma.hex.speech.RemoteStatus
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -21,6 +29,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
         Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
+        Where(R.string.remote_menu_where), PcModel(R.string.remote_menu_where),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
@@ -28,6 +37,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var direct = false
     private val prefs get() = ime.preferences
+    private val remote by lazy { RemoteDevices(context) }
     init { addView(body); isFillViewport = true }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
     private fun s(id: Int) = context.getString(id)
@@ -50,15 +60,51 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         return s(R.string.keyboard_menu_automatic) + if (choices) " · " + among.joinToString(s(R.string.language_list_separator)) { it.label } else ""
     }
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
+    fun back() {
+        when {
+            page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct -> close()
+            page == Page.PcModel -> home()
+            else -> home()
+        }
+    }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
 
-    private fun show(next: Page) {
+    /** Hex Remote: whether dictation reaches a linked PC. */
+    private val linked get() = remote.enabled && remote.hasDevices
+    private val probing get() = RemoteLink.checking
+    /** A newer answer from the PC, also after Tailscale went off or came back: the page showing it redraws. */
+    private val answered = {
+        if (isAttachedToWindow && (page == Page.Home || page == Page.Where || page == Page.PcModel)) show(page, keep = true)
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); RemoteLink.listen(answered) }
+    override fun onDetachedFromWindow() { RemoteLink.forget(answered); super.onDetachedFromWindow() }
+
+    /** What the preferred PC last answered, or null until it has ([RemoteLink]). [force]: Check again. */
+    private fun pcStatus(force: Boolean = false): RemoteStatus? {
+        RemoteLink.touch(context, force)
+        return RemoteLink.status
+    }
+
+    private fun statusLine(status: RemoteStatus?) = when (status) {
+        null -> s(if (probing) R.string.remote_status_checking else R.string.remote_status_unreachable)
+        is RemoteStatus.Online -> status.modelName?.let { context.getString(R.string.remote_status_model, it) }
+            ?: s(R.string.remote_status_connected)
+        is RemoteStatus.Offline -> s(when (status.problem) {
+            RemoteProblem.NoTailscale -> R.string.remote_status_tailscale
+            RemoteProblem.Unreachable -> R.string.remote_status_unreachable
+            RemoteProblem.Unpaired -> R.string.remote_status_unpaired
+            RemoteProblem.NoModel, RemoteProblem.Failed -> R.string.remote_status_failed
+        })
+    }
+
+    private fun show(next: Page, keep: Boolean = false) {
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
-        val again = next == Page.Clipboard && page == Page.Clipboard
-        page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
+        val again = keep || next == Page.Clipboard && page == Page.Clipboard
+        page = next
+        title(if (next == Page.PcModel) context.getString(R.string.remote_model_for, prefs.spoken.label) else s(next.title))
+        body.removeAllViews(); if (!again) scrollTo(0, 0)
         when (next) {
             Page.Home -> {
                 // Labs › Keyboard › Clipboard history; never in a password field.
@@ -66,6 +112,35 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // Hex Remote: where dictation is transcribed, from the keyboard and the floating panel alike, and
+                // whether the PC answers right now. With no PC linked, the row opens Hex to link one.
+                if (BuildConfig.REMOTE_DICTATION) {
+                    val status = if (linked && !remote.phoneOnly) pcStatus() else null
+                    val where = when {
+                        !linked -> s(R.string.remote_menu_unlinked)
+                        remote.phoneOnly -> more(s(R.string.remote_menu_phone))
+                        else -> more(s(when (status) {
+                            is RemoteStatus.Online -> R.string.remote_menu_connected
+                            is RemoteStatus.Offline -> R.string.remote_menu_offline
+                            null -> if (probing) R.string.remote_menu_checking else R.string.remote_menu_offline
+                        }))
+                    }
+                    row(s(R.string.remote_menu_where), where) {
+                        if (linked) show(Page.Where)
+                        else {
+                            close()
+                            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                    // The PC model for the dictation language gets its own row, under the language it names.
+                    if (status is RemoteStatus.Online && status.switchable) {
+                        val language = prefs.spoken
+                        val picked = remote.model(language.code)
+                        val model = if (picked == ON_PHONE) s(R.string.remote_where_phone)
+                            else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
+                        row(context.getString(R.string.remote_model_for, language.label), more(model)) { show(Page.PcModel) }
+                    }
+                }
                 if (prefs.translation && prefs.translatable)
                     row(s(R.string.keyboard_menu_next_dictation),
                         more(s(if (ime.nextEnglish != false) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken))) {
@@ -106,6 +181,38 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             }
             Page.Accents -> Unit
             Page.Clipboard -> clipboard.fill()
+            // Hex Remote: the PC or this phone, whether the PC answers, and the PC model for the dictation language.
+            Page.Where -> {
+                val status = pcStatus()
+                val name = when (status) {
+                    is RemoteStatus.Online -> status.device
+                    is RemoteStatus.Offline -> status.device
+                    null -> s(R.string.remote_menu_pc)
+                }
+                row(name, if (!remote.phoneOnly) chosen else "") { remote.phoneOnly = false; show(next, keep = true) }
+                note(statusLine(status))
+                row(s(R.string.remote_where_phone), if (remote.phoneOnly) chosen else "") { remote.phoneOnly = true; show(next, keep = true) }
+                if (!remote.phoneOnly && status is RemoteStatus.Online && !status.switchable) note(s(R.string.remote_model_update))
+                row(s(R.string.remote_check_again), "") { pcStatus(force = true); show(next, keep = true) }
+            }
+            // One choice per dictation language: change Language, then choose its model here.
+            Page.PcModel -> {
+                val language = prefs.spoken
+                val models = (pcStatus() as? RemoteStatus.Online)?.models.orEmpty().filter { language.code in it.languages }
+                val picked = remote.model(language.code)
+                row(s(R.string.remote_model_pc_choice),
+                    if (picked != ON_PHONE && models.none { it.id == picked }) chosen else "") {
+                    remote.setModel(language.code, null); home()
+                }
+                models.forEach { model ->
+                    row(model.name, if (picked == model.id) chosen else "") { remote.setModel(language.code, model.id); home() }
+                }
+                // For a language the PC's models write badly: it stays on this phone while the others go to the PC.
+                row(s(R.string.remote_where_phone), if (picked == ON_PHONE) chosen else "") {
+                    remote.setModel(language.code, ON_PHONE); home()
+                }
+                if (models.isEmpty()) note(context.getString(R.string.remote_model_none, language.label))
+            }
         }
     }
 
@@ -114,6 +221,14 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun showVolumePanel() {
         context.getSystemService(AudioManager::class.java)?.adjustSuggestedStreamVolume(
             AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+    }
+
+    /** A line of explanation under a row: quiet, and not a button. */
+    private fun note(text: String) {
+        body.addView(TextView(context).apply {
+            this.text = text; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); useInter(450); includeFontPadding = false
+            setTextColor(context.getColor(R.color.quiet)); setPadding(dp(16), 0, dp(16), dp(10))
+        })
     }
 
     private fun row(label: String, value: String, click: () -> Unit) {
@@ -132,3 +247,5 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         body.addView(line)
     }
 }
+
+/** The preferred PC's last answer ([status] null: no PC could be read) and when it came, shared by the process's menus. */
