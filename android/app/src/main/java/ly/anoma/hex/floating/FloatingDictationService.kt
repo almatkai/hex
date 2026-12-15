@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
-import android.graphics.Point
 import android.graphics.Rect
 import android.media.MediaRecorder
 import android.os.Build
@@ -30,6 +29,7 @@ import ly.anoma.hex.speech.LocalSpeech
 import ly.anoma.hex.speech.MIC_MUTED_NOTE
 import ly.anoma.hex.speech.MIC_UNAVAILABLE_NOTE
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.SeenKeyboard
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
 import kotlin.math.roundToInt
@@ -40,12 +40,14 @@ class FloatingDictationService : AccessibilityService() {
     private val prefs by lazy { getSharedPreferences(PREFERENCES, MODE_PRIVATE) }
     private val speech by lazy { SpeechPreferences(this) }
     private var panel: FloatingPanel? = null
-    private var position: WindowManager.LayoutParams? = null
+    /** The tab while it sinks out of sight, taken away once it is gone unless the keyboard comes back first. */
+    private var leaving: FloatingPanel? = null
+    private var menu: FloatingMenu? = null
     private var session: Session? = null
     private var uncopied: String? = null
     private var nextSession = 0
-    private var keyboardTop = 0
-    private var dragOrigin: Point? = null
+    /** Where the keyboard is on screen, while one is up. */
+    private val keyboard = Rect()
     /** Recording from the service failed since it connected, so dictations go through the activity. */
     private var directBlocked = false
     private val refreshWindow = Runnable { refresh() }
@@ -74,7 +76,7 @@ class FloatingDictationService : AccessibilityService() {
         prefs.unregisterOnSharedPreferenceChangeListener(preferences)
         main.removeCallbacksAndMessages(null)
         end()
-        hide()
+        hide(animate = false)
         super.onDestroy()
     }
 
@@ -107,20 +109,10 @@ class FloatingDictationService : AccessibilityService() {
         ime?.getBoundsInScreen(bounds)
         val target = if (bounds.isEmpty) null else editor()
         if (target == null) { hide(); return }
-        keyboardTop = bounds.top
+        keyboard.set(bounds)
         if (panel == null) show()
-        val layout = position
-        val view = panel
-        if (view != null && layout != null && dragOrigin == null) {
-            val x = placedX()
-            val y = placedY()
-            if (layout.x != x || layout.y != y) {
-                layout.x = x
-                layout.y = y
-                runCatching { manager.updateViewLayout(view, layout) }.onFailure { hide() }
-            }
-            view.idle(uncopied != null)
-        }
+        menu?.let { placeMenu(it) }
+        panel?.idle(uncopied != null, menu != null)
     }
 
     /** The text field's app still has a window on screen and the field itself still exists. */
@@ -129,54 +121,107 @@ class FloatingDictationService : AccessibilityService() {
         return target.refresh() && windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName == app }
     }
 
-    private fun screen(): Rect = Rect(manager.currentWindowMetrics.bounds)
-
-    private fun placedX(): Int {
-        val width = panel?.width?.takeIf { it > 0 } ?: dp(56)
-        return prefs.getInt(PANEL_X, dp(16)).coerceIn(0, maxOf(0, screen().width() - width))
+    /** An overlay over the whole screen, system bars included, with no inset of its own. */
+    private fun overlay(width: Int, height: Int) = WindowManager.LayoutParams(width, height,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT).apply {
+        fitInsetsTypes = 0
+        title = getString(R.string.floating_title)
     }
 
-    private fun placedY(): Int {
-        val height = panel?.height?.takeIf { it > 0 } ?: dp(60)
-        return (keyboardTop - prefs.getInt(PANEL_LIFT, dp(76))).coerceIn(dp(12), maxOf(dp(12), screen().height() - height))
-    }
-
+    /** The tab rises out of the screen's bottom edge, centred between the keyboard's own ⌄ and ⌨ unless it was
+     * slid elsewhere along the edge. */
     private fun show() {
-        val view = FloatingPanel(this, ::start, { end() }, { session?.capture?.finish() }, ::copy, ::drag)
-        val layout = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            x = placedX()
-            y = placedY()
-            title = getString(R.string.floating_title)
+        leaving?.let { view ->
+            // Still sinking: it comes straight back up from where it is.
+            leaving = null
+            panel = view
+            view.slideIn()
+            return
         }
-        runCatching { manager.addView(view, layout) }.onSuccess { panel = view; position = layout }
+        val view = FloatingPanel(this, ::start, { end() }, { session?.capture?.finish() }, ::copy, ::toggleMenu,
+            ::slide, { prefs.edit().putInt(OFFSET, (panel?.layoutParams as? WindowManager.LayoutParams)?.x ?: 0).apply() })
+        val layout = overlay(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            x = prefs.getInt(OFFSET, 0)
+        }
+        // Recording widens the tab; it stays whole on screen however far to the side it was moved.
+        view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) slide(0)
+        }
+        runCatching { manager.addView(view, layout) }.onSuccess { panel = view; view.slideIn() }
         // Hex Remote: the button is on screen, so the PC is asked now and the next dictation finds it at once.
         ly.anoma.hex.speech.RemoteLink.touch(this)
     }
 
-    /** Moves the panel by the finger's travel since it went down; on release, remembers the spot next to the keyboard. */
-    private fun drag(dx: Int, dy: Int, done: Boolean) {
+    /** Moves the tab [by] pixels along the bottom edge, never past either side of the screen. */
+    private fun slide(by: Int) {
         val view = panel ?: return
-        val layout = position ?: return
-        val origin = dragOrigin ?: Point(layout.x, layout.y).also { dragOrigin = it }
-        val area = screen()
-        layout.x = (origin.x + dx).coerceIn(0, maxOf(0, area.width() - view.width))
-        layout.y = (origin.y + dy).coerceIn(0, maxOf(0, area.height() - view.height))
+        val layout = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val room = maxOf(0, (manager.currentWindowMetrics.bounds.width() - view.width) / 2)
+        val x = (layout.x + by).coerceIn(-room, room)
+        if (x == layout.x) return
+        layout.x = x
         runCatching { manager.updateViewLayout(view, layout) }
-        if (done) {
-            dragOrigin = null
-            prefs.edit().putInt(PANEL_X, layout.x).putInt(PANEL_LIFT, keyboardTop - layout.y).apply()
-        }
     }
 
-    private fun hide() {
-        panel?.let { runCatching { manager.removeViewImmediate(it) } }
+    private fun toggleMenu() =if (menu != null) closeMenu() else openMenu()
+
+    /** Follow keyboard: reads the language off the keys of a keyboard that doesn't tell Android (Yandex's "mul"), while
+     * it is still up, for the dictation or menu about to start. Only with Follow keyboard chosen. */
+    private fun readKeyboard() {
+        if (!speech.followKeyboard) return
+        val ime = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return
+        val language = runCatching { KeyboardLabel.read(ime) }.getOrNull()
+        SeenKeyboard.remember(Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD), language)
+    }
+
+    /** The Hex menu over the keyboard's keys, above the tab; the keyboard stays up under it. */
+    private fun openMenu() {
+        if (session != null || keyboard.isEmpty) return
+        readKeyboard()
+        val view = FloatingMenu(this) { closeMenu() }
+        val layout = overlay(WindowManager.LayoutParams.MATCH_PARENT, 1).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        runCatching { manager.addView(view, layout) }.onSuccess { menu = view; placeMenu(view) }
+        panel?.idle(uncopied != null, menu != null)
+    }
+
+    private fun placeMenu(view: FloatingMenu) {
+        val layout = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val tab = panel?.height?.takeIf { it > 0 } ?: dp(34)
+        val height = maxOf(dp(120), keyboard.bottom - keyboard.top - tab)
+        if (layout.y == keyboard.top && layout.height == height) return
+        layout.y = keyboard.top
+        layout.height = height
+        runCatching { manager.updateViewLayout(view, layout) }
+    }
+
+    private fun closeMenu() {
+        menu?.let { runCatching { manager.removeViewImmediate(it) } }
+        menu = null
+        panel?.idle(uncopied != null, false)
+    }
+
+    /** Sinks the tab into the bottom edge and then takes it away; [animate] false takes it at once. */
+    private fun hide(animate: Boolean = true) {
+        closeMenu()
+        val view = panel
         panel = null
-        position = null
-        dragOrigin = null
+        if (!animate) {
+            leaving?.let { runCatching { manager.removeViewImmediate(it) } }
+            leaving = null
+        }
+        if (view == null) return
+        if (!animate) { runCatching { manager.removeViewImmediate(view) }; return }
+        leaving = view
+        view.slideOut {
+            if (leaving === view) {
+                leaving = null
+                runCatching { manager.removeViewImmediate(view) }
+            }
+        }
     }
 
     private fun start() {
@@ -187,6 +232,8 @@ class FloatingDictationService : AccessibilityService() {
             return
         }
         uncopied = null
+        closeMenu()
+        readKeyboard()
         val request = Session(++nextSession, node)
         session = request
         panel?.recording(SpeechPhase.Opening)
@@ -312,10 +359,10 @@ class FloatingDictationService : AccessibilityService() {
     companion object {
         internal const val PREFERENCES = "floating-dictation"
         internal const val ENABLED = "enabled"
-        private const val PANEL_X = "panel-x"
-        private const val PANEL_LIFT = "panel-lift"
         /** This phone gave the service only silence, so it records through the activity. */
         private const val DIRECT_BLOCKED = "direct-mic-blocked"
+        /** How far, in pixels, the tab was slid from the middle of the bottom edge; negative is to the left. */
+        private const val OFFSET = "tab-offset"
         internal var current: FloatingDictationService? = null
             private set
     }

@@ -3,6 +3,9 @@ package ly.anoma.hex.floating
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
@@ -10,6 +13,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,40 +22,44 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.keyboard.DotScopeView
-import ly.anoma.hex.keyboard.KeyboardMetrics
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.useInter
-import kotlin.math.hypot
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The floating dictation controls, drawn like the Hex keyboard's recording bar: the Hex key while idle, then
- * ✕, the dot waveform in its well and ✓ (a spinner while transcribing) in one solid bar. */
+/** The floating dictation controls: a tab that grows out of the screen's bottom edge, between the keyboard's own
+ * ⌄ and ⌨, with soft shoulders that flow into the edge. Idle it holds the microphone and the Hex menu; while
+ * recording it stretches into ✕, the dot waveform and ✓ (a spinner while transcribing); with the menu open, ✕. */
 internal class FloatingPanel(
     context: Context,
     start: () -> Unit,
     cancel: () -> Unit,
     finish: () -> Unit,
     copy: () -> Unit,
-    /** The finger's travel since it went down, and whether it has just lifted. */
-    private val drag: (dx: Int, dy: Int, done: Boolean) -> Unit,
-) : LinearLayout(context) {
+    menu: () -> Unit,
+    /** The finger moved the tab this many pixels sideways along the bottom edge. */
+    private val dragged: (Int) -> Unit,
+    /** The finger let go of the tab after moving it. */
+    private val dropped: () -> Unit,
+) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
+    private var lastX = 0f
     private var dragging = false
     private val ink = context.getColor(R.color.ink)
-    private val pill = px(KeyboardMetrics.PILL)
-
-    private val startKey = FrameLayout(context).apply {
-        background = bar(dp(26).toFloat())
-        elevation = dp(6).toFloat()
-        contentDescription = context.getString(R.string.floating_start)
-        isFocusable = true
-        addView(View(context).apply { isDuplicateParentStateEnabled = true; background = round(R.color.key) },
-            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
-        addView(icon(R.drawable.hex_mark), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-        setOnClickListener { start() }
+    private val shoulder = dp(14).toFloat()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.keyboard) }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.modifier); style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat()
     }
+    private val outline = Path()
+    private val area = Path()
+
+    private val micKey = key(R.drawable.ic_mic, R.string.floating_start, start)
+    private val menuKey = key(R.drawable.ic_menu, R.string.floating_menu, menu)
+    private val closeKey = key(R.drawable.ic_cancel, R.string.floating_menu_close, menu)
+    private val divider = View(context).apply { setBackgroundColor(context.getColor(R.color.modifier)) }
     private val copyKey = TextView(context).apply {
         useInter(500)
         text = context.getString(R.string.floating_copy)
@@ -59,9 +68,8 @@ internal class FloatingPanel(
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(18), 0, dp(18), 0)
-        background = bar(dp(26).toFloat())
-        elevation = dp(6).toFloat()
+        setPadding(dp(10), 0, dp(10), 0)
+        background = pressable(dp(14).toFloat())
         isFocusable = true
         setOnClickListener { copy() }
     }
@@ -76,62 +84,69 @@ internal class FloatingPanel(
         contentDescription = context.getString(R.string.floating_finish)
         isFocusable = true
         addView(View(context).apply { isDuplicateParentStateEnabled = true; background = round(R.color.key) },
-            FrameLayout.LayoutParams(pill, pill, Gravity.CENTER))
-        addView(check, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
-        addView(spinner, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        addView(check, LayoutParams(dp(15), dp(15), Gravity.CENTER))
+        addView(spinner, LayoutParams(dp(15), dp(15), Gravity.CENTER))
         setOnClickListener { finish() }
     }
     private val cancelKey = FrameLayout(context).apply {
         contentDescription = context.getString(R.string.floating_cancel)
         isFocusable = true
         addView(View(context).apply { isDuplicateParentStateEnabled = true; background = round(R.color.modifier) },
-            FrameLayout.LayoutParams(pill, pill, Gravity.CENTER))
-        addView(icon(R.drawable.ic_cancel), FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
+            LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        addView(icon(R.drawable.ic_cancel), LayoutParams(dp(15), dp(15), Gravity.CENTER))
         setOnClickListener { cancel() }
     }
-    private val recording = LinearLayout(context).apply {
-        orientation = HORIZONTAL
+    private val well = FrameLayout(context).apply {
+        background = GradientDrawable().apply { setColor(context.getColor(R.color.sheet)); cornerRadius = dp(11).toFloat() }
+        clipToOutline = true
+        setPadding(dp(8), 0, dp(8), 0)
+        addView(scope, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+    private val row = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(7), dp(7), dp(7), dp(7))
-        background = bar((pill + dp(14)) / 2f)
-        elevation = dp(6).toFloat()
-        val well = FrameLayout(context).apply {
-            background = GradientDrawable().apply { setColor(context.getColor(R.color.sheet)); cornerRadius = pill / 2f }
-            clipToOutline = true
-            setPadding(dp(12), 0, dp(12), 0)
-            addView(scope, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
-        addView(cancelKey, LayoutParams(pill, pill))
-        addView(well, LayoutParams(dp(150), pill).apply { marginStart = dp(8); marginEnd = dp(8) })
-        addView(doneKey, LayoutParams(pill, pill))
+        addView(micKey, LinearLayout.LayoutParams(dp(44), dp(30)))
+        addView(copyKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)))
+        addView(divider, LinearLayout.LayoutParams(dp(1), dp(16)).apply { marginStart = dp(2); marginEnd = dp(2) })
+        addView(menuKey, LinearLayout.LayoutParams(dp(44), dp(30)))
+        addView(closeKey, LinearLayout.LayoutParams(dp(44), dp(30)))
+        addView(cancelKey, LinearLayout.LayoutParams(dp(32), dp(30)))
+        addView(well, LinearLayout.LayoutParams(dp(112), dp(22)).apply { marginStart = dp(4); marginEnd = dp(4) })
+        addView(doneKey, LinearLayout.LayoutParams(dp(32), dp(30)))
     }
 
     init {
-        gravity = Gravity.CENTER_VERTICAL
+        setWillNotDraw(false)
         clipChildren = false
-        clipToPadding = false
-        // Room for the shadows.
-        setPadding(dp(6), dp(6), dp(6), dp(10))
-        addView(startKey, LayoutParams(dp(52), dp(52)))
-        addView(copyKey, LayoutParams(LayoutParams.WRAP_CONTENT, dp(52)))
-        addView(recording, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        // The shoulders on both sides, and the content just above the bottom edge: 34dp in all, lower than the
+        // navigation bar it sits on.
+        setPadding(shoulder.roundToInt() + dp(4), dp(3), shoulder.roundToInt() + dp(4), dp(1))
+        addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
         scope.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        idle(false)
+        idle(copyAvailable = false, menuOpen = false)
+        // Starts below the bottom edge, out of sight, for slideIn to bring it up.
+        translationY = hidden()
     }
 
-    fun idle(copyAvailable: Boolean) {
-        recording.visibility = GONE
+    private fun show(vararg visible: View) {
+        for (child in listOf(micKey, copyKey, divider, menuKey, closeKey, cancelKey, well, doneKey))
+            child.visibility = if (child in visible) VISIBLE else GONE
+    }
+
+    fun idle(copyAvailable: Boolean, menuOpen: Boolean) {
         scope.clear()
-        startKey.visibility = if (copyAvailable) GONE else VISIBLE
-        copyKey.visibility = if (copyAvailable) VISIBLE else GONE
+        when {
+            menuOpen -> show(closeKey)
+            copyAvailable -> show(copyKey, divider, menuKey)
+            else -> show(micKey, divider, menuKey)
+        }
     }
 
     fun recording(phase: SpeechPhase) {
         val processing = phase == SpeechPhase.Transcribing
-        startKey.visibility = GONE
-        copyKey.visibility = GONE
-        recording.visibility = VISIBLE
+        show(cancelKey, well, doneKey)
         doneKey.isEnabled = !processing
         check.visibility = if (processing) GONE else VISIBLE
         spinner.visibility = if (processing) VISIBLE else GONE
@@ -141,12 +156,23 @@ internal class FloatingPanel(
 
     fun level(value: Float) = scope.push(value)
 
-    // A tap still reaches the keys; once the finger travels past the touch slop the panel takes the
-    // gesture (the key gets a cancel) and follows the finger.
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        track(event)
-        return dragging
+    /** Rises out of the bottom edge. The window clips the tab, so below its bottom it is out of sight. */
+    fun slideIn() {
+        animate().cancel()
+        animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).withEndAction(null).start()
     }
+
+    /** Sinks back into the bottom edge, then [gone]. */
+    fun slideOut(gone: () -> Unit) {
+        animate().cancel()
+        animate().translationY(hidden()).alpha(.6f).setDuration(180).setInterpolator(AccelerateInterpolator(1.5f))
+            .withEndAction(gone).start()
+    }
+
+    private fun hidden() = maxOf(height, dp(40)).toFloat()
+
+    // A sideways slide anywhere on the tab, buttons included, moves it; a tap still presses the button under it.
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = track(event)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -154,36 +180,67 @@ internal class FloatingPanel(
         return true
     }
 
-    private fun track(event: MotionEvent) {
+    private fun track(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.rawX
-                downY = event.rawY
-                dragging = false
+                downX = event.rawX; downY = event.rawY; lastX = downX; dragging = false
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.rawX - downX
-                val dy = event.rawY - downY
-                if (!dragging && hypot(dx, dy) > slop) dragging = true
-                if (dragging) drag(dx.roundToInt(), dy.roundToInt(), false)
+                if (!dragging && abs(event.rawX - downX) > slop && abs(event.rawX - downX) > abs(event.rawY - downY)) {
+                    dragging = true
+                    lastX = event.rawX
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (dragging) {
+                    val step = (event.rawX - lastX).roundToInt()
+                    if (step != 0) { lastX += step; dragged(step) }
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) drag((event.rawX - downX).roundToInt(), (event.rawY - downY).roundToInt(), true)
+                if (dragging) dropped()
                 dragging = false
             }
         }
+        return dragging
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val top = edge.strokeWidth / 2
+        val width = w.toFloat()
+        val height = h.toFloat()
+        val s = shoulder
+        outline.reset()
+        outline.moveTo(0f, height)
+        outline.cubicTo(s * .55f, height, s * .6f, top, s + dp(8), top)
+        outline.lineTo(width - s - dp(8), top)
+        outline.cubicTo(width - s * .6f, top, width - s * .55f, height, width, height)
+        area.reset()
+        area.addPath(outline)
+        area.close()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawPath(area, fill)
+        canvas.drawPath(outline, edge)
     }
 
     private fun dp(value: Int) = (resources.displayMetrics.density * value).roundToInt()
-    private fun px(value: Float) = (resources.displayMetrics.density * value).roundToInt()
 
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
 
-    /** The keyboard's own background, solid, with a hairline so it stands apart from a dark app. */
-    private fun bar(radius: Float) = GradientDrawable().apply {
-        setColor(context.getColor(R.color.keyboard))
-        setStroke(dp(1), context.getColor(R.color.modifier))
-        cornerRadius = radius
+    private fun key(res: Int, description: Int, click: () -> Unit) = FrameLayout(context).apply {
+        contentDescription = context.getString(description)
+        isFocusable = true
+        background = pressable(dp(14).toFloat())
+        addView(icon(res), LayoutParams(dp(18), dp(18), Gravity.CENTER))
+        setOnClickListener { click() }
+    }
+
+    private fun pressable(radius: Float) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+            setColor(context.getColor(R.color.pressed)); cornerRadius = radius
+        })
     }
 
     private fun round(fill: Int) = StateListDrawable().apply {
