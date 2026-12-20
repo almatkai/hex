@@ -614,8 +614,8 @@ impl LinuxDesktopHost {
         };
         let output = crate::linux::dictation::DictationOutput::from_settings(&settings, history)
             .sharing(processing);
-        // Known before the first poll, so launching keeps the saved model
-        // instead of applying the current layout's mapping.
+        // Known before the first poll: launching applies this layout's
+        // mapping, and the poll that repeats it changes nothing.
         let keyboard_switcher = crate::transcription::keyboard_model_switching::Switcher::new(
             settings.keyboard_model_switching.clone(),
             settings

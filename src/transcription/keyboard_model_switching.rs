@@ -39,12 +39,17 @@ pub(crate) struct Switcher {
 }
 
 impl Switcher {
+    /// `current` is the source in use at launch. Its mapping is due at once:
+    /// the layout may have changed while Hex was closed, and launching should
+    /// leave the model the layout asks for, as a layout change would.
     pub(crate) fn new(settings: KeyboardModelSwitching, current: Option<String>) -> Self {
-        Self {
+        let mut switcher = Self {
             current: current.filter(|_| settings.enabled),
             settings,
             due: None,
-        }
+        };
+        switcher.due = switcher.mapped().map(|_| Instant::now());
+        switcher
     }
 
     /// Returns true on a real change, so the owner can cancel obsolete work.
@@ -119,15 +124,38 @@ mod tests {
     }
 
     #[test]
-    fn a_mapped_startup_source_does_not_switch_until_its_mapping_is_edited() {
-        let now = Instant::now();
-        let mut settings = mapped(&[("Spanish", spanish())]);
-        let mut switcher = Switcher::new(settings.clone(), Some("Spanish".into()));
-        assert_eq!(switcher.take_due(now + Duration::from_secs(1)), None);
-        let whisper = choice(TranscriptionModelId::WhisperLargeV3Turbo, "es");
-        settings.mappings.insert("Spanish".into(), whisper.clone());
-        assert!(switcher.configure(settings, now));
-        assert_eq!(switcher.take_due(now), Some(whisper));
+    fn a_mapped_startup_source_switches_at_launch_without_waiting() {
+        // The layout may have changed while Hex was closed, so launching
+        // applies its mapping at once, as a layout change would.
+        let mut switcher = Switcher::new(mapped(&[("Spanish", spanish())]), Some("Spanish".into()));
+        assert_eq!(switcher.take_due(Instant::now()), Some(spanish()));
+        assert_eq!(
+            switcher.take_due(Instant::now() + Duration::from_secs(1)),
+            None
+        );
+    }
+
+    #[test]
+    fn an_unmapped_or_disabled_startup_source_keeps_the_saved_model() {
+        let later = Instant::now() + Duration::from_secs(1);
+        let mut unmapped = Switcher::new(mapped(&[("Spanish", spanish())]), Some("ABC".into()));
+        assert_eq!(unmapped.take_due(later), None);
+        let mut off = mapped(&[("Spanish", spanish())]);
+        off.enabled = false;
+        let mut disabled = Switcher::new(off, Some("Spanish".into()));
+        assert_eq!(disabled.take_due(later), None);
+        let mut unknown = Switcher::new(mapped(&[("Spanish", spanish())]), None);
+        assert_eq!(unknown.take_due(later), None);
+    }
+
+    #[test]
+    fn a_manual_choice_before_the_first_tick_cancels_the_launch_switch() {
+        let mut switcher = Switcher::new(mapped(&[("Spanish", spanish())]), Some("Spanish".into()));
+        switcher.manual_choice();
+        assert_eq!(
+            switcher.take_due(Instant::now() + Duration::from_secs(1)),
+            None
+        );
     }
 
     #[test]

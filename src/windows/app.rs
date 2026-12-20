@@ -207,8 +207,8 @@ impl WindowsDesktopHost {
         activity.refresh(&mut event_reader);
         let last_completed_at = last_completed_at(event_reader.events().iter());
         let started_at = crate::desktop::events::now_ms();
-        // Known before the first poll, so launching keeps the saved model
-        // instead of applying the current layout's mapping.
+        // Known before the first poll: launching applies this layout's
+        // mapping, and the poll that repeats it changes nothing.
         let keyboard_switcher = crate::transcription::keyboard_model_switching::Switcher::new(
             settings.keyboard_model_switching.clone(),
             settings
