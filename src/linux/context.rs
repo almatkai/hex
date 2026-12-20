@@ -6,6 +6,8 @@
 //! the global settings. AT-SPI then finds that window's page address.
 
 use std::collections::HashMap;
+use std::sync::mpsc;
+use std::time::Duration;
 
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -20,6 +22,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, Window};
 
+use crate::dictation::attachment::{ContextPart, ImageAttachment, SCREENSHOT_LONG_EDGE};
 use crate::dictation::context::ContextSnapshot;
 use crate::linux::atspi::WindowHint;
 
@@ -36,39 +39,177 @@ struct FocusedWindow {
 /// the page, or for the process of a window the display server names no
 /// other way; its walk runs before the paste, for up to its deadline.
 pub(crate) fn capture(read_page: bool) -> ContextSnapshot {
+    begin_capture(read_page).finish()
+}
+
+/// One opt-in focused-window image, captured without a portal, picker, file,
+/// clipboard, or full-screen fallback. GNOME and unknown Wayland desktops are
+/// deliberately Unsupported; the other backends fail closed with the same
+/// attachment status used by every other platform.
+pub(crate) fn automatic_window_screenshot() -> ContextPart<ImageAttachment> {
+    use crate::linux::window_capture::{gnome, kde, sway, x11};
+
+    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    match window_capture_backend(crate::linux::session::LinuxSession::detect(), &desktops) {
+        WindowCaptureBackend::X11 => match x11::capture_focused_window(SCREENSHOT_LONG_EDGE) {
+            Ok(image) => ContextPart::Captured(image),
+            Err(error) => map_x11_error(error),
+        },
+        WindowCaptureBackend::Wlroots => match sway::capture(SCREENSHOT_LONG_EDGE) {
+            Ok(image) => ContextPart::Captured(image),
+            Err(error) => map_wlroots_error(error),
+        },
+        WindowCaptureBackend::Kde => kde::capture_active_window(SCREENSHOT_LONG_EDGE),
+        WindowCaptureBackend::Gnome => gnome::capture_active_window(SCREENSHOT_LONG_EDGE),
+        WindowCaptureBackend::Unsupported => ContextPart::Unsupported,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum WindowCaptureBackend {
+    X11,
+    Wlroots,
+    Kde,
+    Gnome,
+    Unsupported,
+}
+
+fn window_capture_backend(
+    session: crate::linux::session::LinuxSession,
+    desktops: &str,
+) -> WindowCaptureBackend {
+    use crate::linux::session::LinuxSession;
+
+    if session == LinuxSession::X11 {
+        return WindowCaptureBackend::X11;
+    }
+    // The last recognized entry is the actual desktop in vendor-prefixed
+    // lists such as ubuntu:GNOME. Unknown desktops get no capture attempt.
+    for desktop in desktops.split(':').rev() {
+        if desktop.eq_ignore_ascii_case("GNOME") {
+            return WindowCaptureBackend::Gnome;
+        }
+        if desktop.eq_ignore_ascii_case("KDE") {
+            return WindowCaptureBackend::Kde;
+        }
+        // Only measured wlroots-family compositors may claim the wlroots
+        // backend. Hyprland and niri are not wlroots and were never verified
+        // on this path, so they stay on the unknown-desktop result.
+        if ["sway", "river", "wayfire", "labwc"]
+            .iter()
+            .any(|known| desktop.eq_ignore_ascii_case(known))
+        {
+            return WindowCaptureBackend::Wlroots;
+        }
+    }
+    WindowCaptureBackend::Unsupported
+}
+
+fn map_x11_error(
+    error: crate::linux::window_capture::x11::CaptureError,
+) -> ContextPart<ImageAttachment> {
+    use crate::linux::window_capture::x11::CaptureError;
+
+    match error {
+        CaptureError::Empty => ContextPart::Empty,
+        CaptureError::Unsupported => ContextPart::Unsupported,
+        CaptureError::Failed => ContextPart::Failed,
+    }
+}
+
+fn map_wlroots_error(
+    error: crate::linux::window_capture::sway::CaptureError,
+) -> ContextPart<ImageAttachment> {
+    use crate::linux::window_capture::sway::CaptureError;
+
+    match error {
+        CaptureError::Empty => ContextPart::Empty,
+        CaptureError::Unsupported => ContextPart::Unsupported,
+        CaptureError::PermissionDenied => ContextPart::PermissionDenied,
+        CaptureError::TimedOut => ContextPart::TimedOut,
+        CaptureError::Failed => ContextPart::Failed,
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PendingContext {
+    snapshot: ContextSnapshot,
+    accessible: Option<mpsc::Receiver<Option<crate::linux::atspi::AccessibleWindow>>>,
+    read_page: bool,
+    needs_process: bool,
+}
+
+impl PendingContext {
+    pub(crate) fn finish(self) -> ContextSnapshot {
+        let accessible = self.accessible.and_then(|receiver| {
+            receiver
+                .recv_timeout(Duration::from_millis(500))
+                .ok()
+                .flatten()
+        });
+        ContextSnapshot {
+            application: self
+                .needs_process
+                .then(|| {
+                    accessible
+                        .as_ref()
+                        .and_then(|window| window.pid)
+                        .and_then(process_name)
+                })
+                .flatten()
+                .or(self.snapshot.application),
+            browser_url: accessible
+                .filter(|_| self.read_page)
+                .and_then(|window| window.url),
+            ..self.snapshot
+        }
+    }
+}
+
+/// Pin the window at stop; its bounded accessibility read overlaps inference
+/// and never looks up a later foreground window from the output queue.
+pub(crate) fn begin_capture(read_page: bool) -> PendingContext {
     let window = if crate::linux::session::LinuxSession::detect().is_wayland() {
         wayland_focused_window()
     } else {
         x11_focused_window()
     };
     let Some(window) = window else {
-        return ContextSnapshot::default();
+        return PendingContext::default();
     };
     let desktop_name = window
         .app_id
         .as_deref()
         .and_then(crate::application_catalog::desktop_application_name);
-    let accessible = (read_page || (desktop_name.is_none() && window.pid.is_none()))
+    let needs_process = desktop_name.is_none() && window.pid.is_none();
+    let accessible = (read_page || needs_process)
         .then(|| {
-            crate::linux::atspi::focused_window(&WindowHint {
+            let hint = WindowHint {
                 pid: window.pid,
                 title: window.title.clone(),
-            })
+            };
+            let (sender, receiver) = mpsc::channel();
+            std::thread::Builder::new()
+                .name("linux-atspi-context".into())
+                .spawn(move || {
+                    let _ = sender.send(crate::linux::atspi::focused_window(&hint));
+                })
+                .ok()
+                .map(|_| receiver)
         })
         .flatten();
-    let pid = window
-        .pid
-        .or_else(|| accessible.as_ref().and_then(|accessible| accessible.pid));
     let application = desktop_name
-        .or_else(|| pid.and_then(process_name))
+        .or_else(|| window.pid.and_then(process_name))
         .or_else(|| window.app_id.as_deref().map(str::to_lowercase));
-    ContextSnapshot {
-        application,
-        browser_url: accessible
-            .filter(|_| read_page)
-            .and_then(|accessible| accessible.url),
-        window_title: window.title,
-        input_revision: None,
+    PendingContext {
+        snapshot: ContextSnapshot {
+            application,
+            window_title: window.title,
+            ..Default::default()
+        },
+        accessible,
+        read_page,
+        needs_process,
     }
 }
 
@@ -236,6 +377,126 @@ fn process_name(pid: u32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn queued_context_keeps_the_stopped_window_and_its_page() {
+        let (sender, receiver) = mpsc::channel();
+        let pending = PendingContext {
+            snapshot: ContextSnapshot {
+                application: Some("editor".into()),
+                window_title: Some("Draft".into()),
+                ..Default::default()
+            },
+            accessible: Some(receiver),
+            read_page: true,
+            needs_process: false,
+        };
+        sender
+            .send(Some(crate::linux::atspi::AccessibleWindow {
+                pid: None,
+                url: Some(url::Url::parse("https://example.com/draft").unwrap()),
+            }))
+            .unwrap();
+        let context = pending.finish();
+        assert_eq!(context.application.as_deref(), Some("editor"));
+        assert_eq!(context.window_title.as_deref(), Some("Draft"));
+        assert_eq!(context.browser_host(), Some("example.com"));
+    }
+
+    #[test]
+    fn a_failed_page_read_keeps_the_stopped_application() {
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+        let pending = PendingContext {
+            snapshot: ContextSnapshot {
+                application: Some("editor".into()),
+                ..Default::default()
+            },
+            accessible: Some(receiver),
+            read_page: true,
+            needs_process: false,
+        };
+        let context = pending.finish();
+        assert_eq!(context.application.as_deref(), Some("editor"));
+        assert_eq!(context.browser_host(), None);
+    }
+
+    #[test]
+    fn screenshot_dispatch_is_explicit_and_never_falls_back_to_the_screen() {
+        use crate::linux::session::LinuxSession;
+
+        assert_eq!(
+            window_capture_backend(LinuxSession::X11, "GNOME"),
+            WindowCaptureBackend::X11
+        );
+        for desktops in ["sway", "river", "wayfire", "labwc"] {
+            assert_eq!(
+                window_capture_backend(LinuxSession::Wayland, desktops),
+                WindowCaptureBackend::Wlroots,
+                "{desktops}"
+            );
+        }
+        // Not wlroots, and not verified for this capture path: no attempt.
+        for desktops in ["Hyprland", "niri"] {
+            assert_eq!(
+                window_capture_backend(LinuxSession::Wayland, desktops),
+                WindowCaptureBackend::Unsupported,
+                "{desktops}"
+            );
+        }
+        assert_eq!(
+            window_capture_backend(LinuxSession::Wayland, "KDE"),
+            WindowCaptureBackend::Kde
+        );
+        assert_eq!(
+            window_capture_backend(LinuxSession::Wayland, "GNOME:KDE"),
+            WindowCaptureBackend::Kde
+        );
+        assert_eq!(
+            window_capture_backend(LinuxSession::Wayland, "ubuntu:GNOME"),
+            WindowCaptureBackend::Gnome
+        );
+        assert_eq!(
+            window_capture_backend(LinuxSession::Wayland, "KDE:GNOME"),
+            WindowCaptureBackend::Gnome
+        );
+        for desktops in ["", "unknown", "ubuntu"] {
+            assert_eq!(
+                window_capture_backend(LinuxSession::Wayland, desktops),
+                WindowCaptureBackend::Unsupported,
+                "{desktops}"
+            );
+        }
+    }
+
+    #[test]
+    fn screenshot_errors_keep_their_privacy_safe_attachment_status() {
+        use crate::linux::window_capture::{sway, x11};
+
+        assert_eq!(map_x11_error(x11::CaptureError::Empty), ContextPart::Empty);
+        assert_eq!(
+            map_x11_error(x11::CaptureError::Unsupported),
+            ContextPart::Unsupported
+        );
+        assert_eq!(
+            map_x11_error(x11::CaptureError::Failed),
+            ContextPart::Failed
+        );
+        for (error, expected) in [
+            (sway::CaptureError::Empty, ContextPart::Empty),
+            (sway::CaptureError::Unsupported, ContextPart::Unsupported),
+            (
+                sway::CaptureError::PermissionDenied,
+                ContextPart::PermissionDenied,
+            ),
+            (sway::CaptureError::TimedOut, ContextPart::TimedOut),
+            (sway::CaptureError::Failed, ContextPart::Failed),
+        ] {
+            assert_eq!(map_wlroots_error(error), expected);
+        }
+    }
+
     #[test]
     fn the_current_process_has_a_name() {
         assert!(super::process_name(std::process::id()).is_some());

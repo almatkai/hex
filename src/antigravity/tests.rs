@@ -365,6 +365,7 @@ fn rewriting_http_sends_only_corrected_dictation_and_error_falls_back() {
                     Instant::now() + timeout,
                     cancel,
                 )
+                .map(|text| crate::dictation::processor::Generated { text, model: None })
                 .map_err(public_error)
             },
         );
@@ -440,6 +441,7 @@ fn rewriting_http_stall_and_cancellation_fall_back_without_waiting_for_the_serve
                     start + Duration::from_millis(150),
                     cancel,
                 )
+                .map(|text| crate::dictation::processor::Generated { text, model: None })
                 .map_err(public_error)
             },
         );

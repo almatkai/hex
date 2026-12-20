@@ -29,6 +29,9 @@ pub(crate) enum Request {
     SelectInstalledModel(TranscriptionModelId),
     /// `hex model use`: this exact selection, installed only, never a download.
     UseInstalledSelection(TranscriptionSelection),
+    /// Labs › Model switch shortcut, or `hex model switch`: swap the dictation
+    /// model with the saved other one, installed only, through preparation.
+    SwapModel,
     /// Snapshot from the main-thread TIS observer, not a shortcut event.
     InputSourceChanged(Option<String>),
     CancelModel,
@@ -44,18 +47,34 @@ pub(crate) enum ShortcutTarget {
     PasteLast,
     #[cfg(hex_capture)]
     Capture,
-    /// Labs › Annotate 15 s replay shortcut.
+    /// Labs › Annotate last 15 seconds shortcut.
     #[cfg(hex_capture)]
     CaptureReplay,
     RawDictation,
+    Translate,
     /// Labs › Second dictation shortcut.
     SecondDictation,
+    /// Labs › Model switch shortcut: swaps the dictation model with the
+    /// saved other one.
+    ModelSwitch,
+    /// Labs › Meeting shortcut: starts or stops recording a meeting.
+    Meeting,
     /// Labs › More dictation shortcuts (macOS): row `index`.
     ExtraDictation(usize),
     /// Toggle mode's cancel shortcut.
     Cancel,
-    /// Labs › Screenshots.
+    /// Opens the capture toolbar.
     Screenshot,
+    /// Captures a selected area directly (dev builds).
+    ScreenshotArea,
+    /// Labs › Screenshots' window shortcut.
+    ScreenshotWindow,
+    /// Labs › Screenshots' full screen shortcut.
+    ScreenshotScreen,
+    /// Labs › Screenshots' history shortcut.
+    ScreenshotHistory,
     /// Labs › Screenshots' record shortcut.
     ScreenshotRecord,
+    /// Labs › Screenshots' text shortcut (dev builds).
+    ScreenshotText,
 }

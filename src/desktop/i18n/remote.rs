@@ -1,11 +1,14 @@
-//! Remote dictation interface strings; not yet reviewed by native speakers.
+//! Remote dictation interface strings, beside [`super::TRANSLATIONS`] and
+//! the French, Portuguese, Russian, Hungarian, and Turkish tables. Not yet
+//! reviewed by native speakers.
+
+/// Columns: Polish, Chinese (Simplified), Japanese, German, Spanish, Ukrainian.
 #[rustfmt::skip]
 pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Confirm remove", ["Potwierdź usunięcie", "确认移除", "削除を確認", "Entfernen bestätigen", "Confirmar eliminación", "Підтвердити видалення"]),
     ("Remove…", ["Usuń…", "移除…", "削除…", "Entfernen…", "Eliminar…", "Видалити…"]),
     ("Remote dictation", ["Zdalne dyktowanie", "远程听写", "リモート音声入力", "Ferndiktat", "Dictado remoto", "Віддалене диктування"]),
     ("Dictate from a paired phone over Tailscale", ["Dyktuj ze sparowanego telefonu przez Tailscale", "通过 Tailscale 从已配对的手机听写", "ペアリングしたスマートフォンからTailscale経由で音声入力", "Mit einem gekoppelten Telefon über Tailscale diktieren", "Dicta desde un teléfono vinculado mediante Tailscale", "Диктуйте зі сполученого телефона через Tailscale"]),
-    ("Address", ["Adres", "地址", "アドレス", "Adresse", "Dirección", "Адреса"]),
     ("Paired devices", ["Sparowane urządzenia", "已配对的设备", "ペアリング済みデバイス", "Gekoppelte Geräte", "Dispositivos vinculados", "Сполучені пристрої"]),
     ("Pair device", ["Sparuj urządzenie", "配对设备", "デバイスをペアリング", "Gerät koppeln", "Vincular dispositivo", "Сполучити пристрій"]),
     ("Process transcripts from the phone", ["Przetwarzaj transkrypcje z telefonu", "处理手机发来的转录", "スマートフォンの文字起こしを処理", "Transkripte vom Telefon verarbeiten", "Procesar transcripciones del teléfono", "Обробляти транскрипції з телефона"]),
@@ -20,27 +23,96 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
 ];
 
 #[rustfmt::skip]
-const EXTRA: &[(&str, [&str; 3])] = &[
-    ("Confirm remove", ["Confirmar remoção", "Confirmer le retrait", "Подтвердить удаление"]),
-    ("Remove…", ["Remover…", "Retirer…", "Удалить…"]),
-    ("Remote dictation", ["Ditado remoto", "Dictée à distance", "Удалённая диктовка"]),
-    ("Dictate from a paired phone over Tailscale", ["Dite de um telefone pareado pelo Tailscale", "Dictez depuis un téléphone associé via Tailscale", "Диктуйте с сопряжённого телефона через Tailscale"]),
-    ("Address", ["Endereço", "Adresse", "Адрес"]),
-    ("Paired devices", ["Dispositivos pareados", "Appareils associés", "Сопряжённые устройства"]),
-    ("Pair device", ["Parear dispositivo", "Associer un appareil", "Подключить устройство"]),
-    ("Process transcripts from the phone", ["Processar transcrições do telefone", "Traiter les transcriptions du téléphone", "Обрабатывать расшифровки с телефона"]),
-    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", ["Se o telefone não conectar, permita esta porta apenas na interface Tailscale no Firewall do Windows.", "Si le téléphone ne se connecte pas, autorisez ce port uniquement sur l’interface Tailscale dans le pare-feu Windows.", "Если телефон не подключается, разрешите этот порт только для интерфейса Tailscale в брандмауэре Windows."]),
-    ("Pairing code expires in five minutes", ["O código de pareamento expira em cinco minutos", "Le code d’association expire dans cinq minutes", "Код сопряжения действует пять минут"]),
-    ("Pairing payload", ["Dados de pareamento", "Données d’association", "Данные сопряжения"]),
-    ("Pairing QR code", ["Código QR de pareamento", "Code QR d’association", "QR-код сопряжения"]),
-    ("No Tailscale address", ["Sem endereço Tailscale", "Aucune adresse Tailscale", "Нет адреса Tailscale"]),
-    ("Remote listener unavailable", ["Receptor remoto indisponível", "Écoute à distance indisponible", "Удалённый приёмник недоступен"]),
-    ("Remote device store unavailable", ["Armazenamento de dispositivos indisponível", "Stockage des appareils indisponible", "Хранилище устройств недоступно"]),
-    ("Could not bind the Tailscale address and port", ["Não foi possível abrir o endereço e a porta Tailscale", "Impossible d’ouvrir l’adresse et le port Tailscale", "Не удалось открыть адрес и порт Tailscale"]),
+pub(super) const FRENCH: &[(&str, &str)] = &[
+    ("Confirm remove", "Confirmer le retrait"),
+    ("Remove…", "Retirer…"),
+    ("Remote dictation", "Dictée à distance"),
+    ("Dictate from a paired phone over Tailscale", "Dictez depuis un téléphone associé via Tailscale"),
+    ("Paired devices", "Appareils associés"),
+    ("Pair device", "Associer un appareil"),
+    ("Process transcripts from the phone", "Traiter les transcriptions du téléphone"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Si le téléphone ne se connecte pas, autorisez ce port uniquement sur l’interface Tailscale dans le pare-feu Windows."),
+    ("Pairing code expires in five minutes", "Le code d’association expire dans cinq minutes"),
+    ("Pairing payload", "Données d’association"),
+    ("Pairing QR code", "Code QR d’association"),
+    ("No Tailscale address", "Aucune adresse Tailscale"),
+    ("Remote listener unavailable", "Écoute à distance indisponible"),
+    ("Remote device store unavailable", "Stockage des appareils indisponible"),
+    ("Could not bind the Tailscale address and port", "Impossible d’ouvrir l’adresse et le port Tailscale"),
 ];
 
-pub(super) fn extra(column: usize) -> impl Iterator<Item = (&'static str, &'static str)> {
-    EXTRA
-        .iter()
-        .map(move |(key, values)| (*key, values[column]))
-}
+#[rustfmt::skip]
+pub(super) const PORTUGUESE: &[(&str, &str)] = &[
+    ("Confirm remove", "Confirmar remoção"),
+    ("Remove…", "Remover…"),
+    ("Remote dictation", "Ditado remoto"),
+    ("Dictate from a paired phone over Tailscale", "Dite de um telefone pareado pelo Tailscale"),
+    ("Paired devices", "Dispositivos pareados"),
+    ("Pair device", "Parear dispositivo"),
+    ("Process transcripts from the phone", "Processar transcrições do telefone"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Se o telefone não conectar, permita esta porta apenas na interface Tailscale no Firewall do Windows."),
+    ("Pairing code expires in five minutes", "O código de pareamento expira em cinco minutos"),
+    ("Pairing payload", "Dados de pareamento"),
+    ("Pairing QR code", "Código QR de pareamento"),
+    ("No Tailscale address", "Sem endereço Tailscale"),
+    ("Remote listener unavailable", "Receptor remoto indisponível"),
+    ("Remote device store unavailable", "Armazenamento de dispositivos indisponível"),
+    ("Could not bind the Tailscale address and port", "Não foi possível abrir o endereço e a porta Tailscale"),
+];
+
+#[rustfmt::skip]
+pub(super) const RUSSIAN: &[(&str, &str)] = &[
+    ("Confirm remove", "Подтвердить удаление"),
+    ("Remove…", "Удалить…"),
+    ("Remote dictation", "Удалённая диктовка"),
+    ("Dictate from a paired phone over Tailscale", "Диктуйте с сопряжённого телефона через Tailscale"),
+    ("Paired devices", "Сопряжённые устройства"),
+    ("Pair device", "Подключить устройство"),
+    ("Process transcripts from the phone", "Обрабатывать расшифровки с телефона"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Если телефон не подключается, разрешите этот порт только для интерфейса Tailscale в брандмауэре Windows."),
+    ("Pairing code expires in five minutes", "Код сопряжения действует пять минут"),
+    ("Pairing payload", "Данные сопряжения"),
+    ("Pairing QR code", "QR-код сопряжения"),
+    ("No Tailscale address", "Нет адреса Tailscale"),
+    ("Remote listener unavailable", "Удалённый приёмник недоступен"),
+    ("Remote device store unavailable", "Хранилище устройств недоступно"),
+    ("Could not bind the Tailscale address and port", "Не удалось открыть адрес и порт Tailscale"),
+];
+
+#[rustfmt::skip]
+pub(super) const HUNGARIAN: &[(&str, &str)] = &[
+    ("Confirm remove", "Eltávolítás megerősítése"),
+    ("Remove…", "Eltávolítás…"),
+    ("Remote dictation", "Távoli diktálás"),
+    ("Dictate from a paired phone over Tailscale", "Diktáljon párosított telefonról a Tailscale-en keresztül"),
+    ("Paired devices", "Párosított eszközök"),
+    ("Pair device", "Eszköz párosítása"),
+    ("Process transcripts from the phone", "A telefonról érkező átiratok feldolgozása"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Ha a telefon nem tud csatlakozni, a Windows tűzfalban csak a Tailscale-csatolón engedélyezze ezt a portot."),
+    ("Pairing code expires in five minutes", "A párosítókód öt perc múlva lejár"),
+    ("Pairing payload", "Párosítási adatok"),
+    ("Pairing QR code", "Párosítási QR-kód"),
+    ("No Tailscale address", "Nincs Tailscale-cím"),
+    ("Remote listener unavailable", "A távoli figyelő nem érhető el"),
+    ("Remote device store unavailable", "A távoli eszközök tárolója nem érhető el"),
+    ("Could not bind the Tailscale address and port", "Nem sikerült lefoglalni a Tailscale-címet és -portot"),
+];
+
+#[rustfmt::skip]
+pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Confirm remove", "Kaldırmayı onayla"),
+    ("Remove…", "Kaldır…"),
+    ("Remote dictation", "Uzaktan dikte"),
+    ("Dictate from a paired phone over Tailscale", "Eşlenmiş bir telefondan Tailscale üzerinden dikte edin"),
+    ("Paired devices", "Eşlenmiş cihazlar"),
+    ("Pair device", "Cihaz eşle"),
+    ("Process transcripts from the phone", "Telefondan gelen transkriptleri işle"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Telefon bağlanamazsa Windows Güvenlik Duvarı'nda bu bağlantı noktasına yalnızca Tailscale arabiriminde izin verin."),
+    ("Pairing code expires in five minutes", "Eşleme kodunun süresi beş dakika içinde dolar"),
+    ("Pairing payload", "Eşleme verileri"),
+    ("Pairing QR code", "Eşleme QR kodu"),
+    ("No Tailscale address", "Tailscale adresi yok"),
+    ("Remote listener unavailable", "Uzak dinleyici kullanılamıyor"),
+    ("Remote device store unavailable", "Uzak cihaz deposu kullanılamıyor"),
+    ("Could not bind the Tailscale address and port", "Tailscale adresi ve bağlantı noktası bağlanamadı"),
+];

@@ -8,8 +8,8 @@ helper command is still required; signed consumer distribution remains unverifie
 
 **Authority:** This document describes the embedded service protocol and labels
 proposed distribution separately. The [SDK README](../../sdk/typescript/README.md)
-is the current consumer guide. Delivery scope, evidence, and acceptance gates live in
-[`../plans/typescript-sdk.md`](../plans/typescript-sdk.md).
+is the current consumer guide; remaining standalone native-helper packaging is
+tracked in [`ROADMAP.md`](../../ROADMAP.md).
 
 ## Product Boundary
 
@@ -103,6 +103,17 @@ The standalone Hex application may still publish owner-only discovery for its
 own existing local API. Embedded `create()` uses the child handshake; desktop
 `connect()` remains a separate discovery-based path.
 
+`hex transcribe <file>` is the other client, and uses both paths: it talks to
+the running app through its discovery file, and with no Hex running spawns
+its own executable as `hex service --embedded` exactly as above, checking that
+the ready line's `pid` is its child and its `url` is `http://127.0.0.1:<port>`.
+It sends the file's decoded audio as 16 kHz mono WAV pieces of at most 30 s to
+`POST /transcriptions`, prepares a missing model through
+`POST /models/{id}/prepare` only after a terminal prompt, and closes the
+child's stdin (killing it after three seconds) on every exit. A discovery file
+for a live Hex with the wrong `apiVersion` or token is an error, not a reason
+to spawn a second service.
+
 ## Wire Protocol (API 2)
 
 ```text
@@ -111,6 +122,7 @@ GET  /capabilities
 GET  /models
 POST /models/{id}/prepare     SSE preparation progress, then ok or error
 POST /transcriptions          audio/wav body, final transcript response
+POST /processing              JSON text body, Global mode's processed text
 ```
 
 `POST /transcriptions` requires a `model` query parameter. Preparation and
@@ -136,6 +148,18 @@ a time across the local API, so while another holds it the answer is `429
 queue-full`; all three are decided before the audio body is read.
 `GET /capabilities` always includes `outputProcessing`, true only when a
 processor is installed and the lab is on.
+
+`POST /processing?process=global` applies the same processing to a text the
+client already has, for example a transcript from another speech engine. The
+body is `application/json` `{"text": "…"}` (at most 256 KiB); the optional
+`language` query parameter defaults to `en` like `/transcriptions`, and steers
+the language-specific steps (for example English casing). The answer is
+`{"text": "…", "processed": "…"}`, where `processed` matches what
+`/transcriptions?process=global` returns for the same raw transcript and
+language. `process` is required here; a missing, unknown, or repeated value,
+a malformed `language`, or a body that is not exactly that JSON answers `400
+invalid-request`. The lab, processor, and one-at-a-time gates are the same as
+above and are decided before the body is read.
 
 `POST /transcriptions` also accepts an optional `timestamps` query parameter:
 `none`, `segment`, or `word` (Labs › Timestamps in API transcripts, off by
@@ -251,8 +275,10 @@ export type ModelId =
   | "parakeet_v2"
   | "parakeet_v3"
   | "orukeet"
+  | "fluid_speech_pro"
   | "whisper_large_v3_turbo"
   | "qwen3_asr06_b"
+  | "qwen3_asr_1_7b"
   | "qwencleo_asr_1_7b"
   | "ivrit_whisper_large_v3_turbo"
   | "sense_voice_small"
@@ -263,6 +289,7 @@ export type ModelId =
   | "nemotron_3_5_asr"
   | "gigaam_v3"
   | "nb_whisper_medium"
+  | "kb_whisper_medium"
   | "granite_speech_5"
   | "apple_speech"
   // An imported or found model, listed while it is ready.
@@ -309,7 +336,13 @@ chunks. ggml keeps the Metal weights resident for three minutes after a run;
 then macOS may compress or swap them, and the next transcription pays to
 restore them. A host that records its own audio can prepare when recording
 starts, so the restore happens while it records rather than after. The
-prewarm is skipped when the model ran in the last minute. When the app's
+prewarm is skipped when the model ran in the last minute, or in the last 4
+seconds on a discrete GPU, which can power itself down after about 8 idle
+seconds (NVIDIA Runtime D3 on hybrid laptops) and takes about 2 seconds to
+resume (#4045). A dictation re-sends its prewarm every 2 seconds while it
+records, so on a discrete GPU the model runs at least every 6 seconds however
+long the recording is, and the GPU is awake at release; elsewhere the repeats
+are skipped, and an open live stream ignores them. When the app's
 dictation model is the one requested, preparation uses it and never loads a
 second copy; if dictation is recording or transcribing, the model is already
 warm and preparation succeeds at once.

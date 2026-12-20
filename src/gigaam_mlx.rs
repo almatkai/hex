@@ -476,10 +476,10 @@ impl Loaded {
     /// validated the selection (and with it Labs › GigaAM Multilingual (MLX)).
     pub fn load_selection(selection: &TranscriptionSelection) -> Result<Self> {
         let definition = models::definition(selection.model);
-        if !models::is_installed(definition, &selection.language) {
+        if !models::is_installed(&definition, &selection.language) {
             bail!("{} is not installed", definition.name);
         }
-        let directory = models::verify_installed(definition, &AtomicBool::new(false))?;
+        let directory = models::verify_installed(&definition, &AtomicBool::new(false))?;
         Ok(Self {
             model: GigaAmMlx::load(&directory, None)?,
             selection: selection.clone(),

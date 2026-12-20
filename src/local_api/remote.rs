@@ -226,10 +226,12 @@ fn remote_context(local: &HttpContext) -> HttpContext {
         dictations: dictation::Dictations::new(None),
         streams: local.streams.clone(),
         stream_engine: local.stream_engine.clone(),
+        serves_streams: local.serves_streams,
         meeting_events: meeting_events::Source::default(),
         remote: None,
         processing: local.processing.with_gate(processing_enabled),
         timestamps: local.timestamps,
+        stream_threads: Mutex::default(),
     }
 }
 
@@ -290,7 +292,16 @@ fn supervise(template: HttpContext, state: Arc<State>, stop: Arc<AtomicBool>, lo
                         let worker_state = state.clone();
                         let (ready, readiness) = mpsc::sync_channel(1);
                         let worker = thread::spawn(move || {
-                            serve(listener, context, ready, Some(worker_state))
+                            serve(
+                                listener,
+                                context,
+                                ready,
+                                Some(worker_state),
+                                // No shutdown event: the accept loop polls and
+                                // sees `shutdown` within a second.
+                                #[cfg(windows)]
+                                None,
+                            )
                         });
                         if readiness
                             .recv_timeout(Duration::from_secs(1))

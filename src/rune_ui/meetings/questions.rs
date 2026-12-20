@@ -123,7 +123,7 @@ pub(super) fn panel(ui: &Ui, p: Paint) -> Option<El> {
     let state = &ui.meetings.questions;
     let busy = state.pending.is_some();
     let mut panel = col().key("meeting-ask").gap(8.0)
-        .child(section_label(p, "meeting-ask-label", tr("Ask meetings")))
+        .child(super::super::lists::section_label(p, "meeting-ask-label", tr("Ask meetings")))
         .child(text(tr("Ask questions about a meeting with Antigravity; sends transcript excerpts to Google"))
             .font(DESCRIPTION).color(p.faint()).wrap());
     if !ui.antigravity.signed_in() {

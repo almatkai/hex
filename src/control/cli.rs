@@ -7,8 +7,16 @@
 //! heard no speech. Nothing here launches Hex except `start` and `restart`.
 
 use std::io::Write;
+pub(crate) mod annotate_read;
 mod antigravity;
+mod completions;
+mod embedded;
 mod human;
+mod launch;
+mod local_models;
+mod meeting_import;
+mod prepare;
+mod progress;
 mod release;
 mod transcribe;
 use antigravity::AntigravityAction;
@@ -98,8 +106,9 @@ pub enum ControlCli {
     Dictation {
         #[arg(value_enum)]
         action: CaptureAction,
-        /// With `stop`: wait for the transcript and print it instead of
-        /// pasting it. Exits 4, printing nothing, when no speech was heard.
+        /// With `start` (macOS) or `stop`: answer with the transcript
+        /// instead of pasting it. A printing start waits for its recording to
+        /// end. Exits 4, printing nothing, when no speech was heard.
         #[arg(long)]
         print: bool,
         /// With `start` or `toggle`: paste the transcript as heard,
@@ -107,6 +116,11 @@ pub enum ControlCli {
         /// processing.
         #[arg(long)]
         raw: bool,
+        /// With `start` or `toggle` (macOS): record this dictation from the
+        /// connected microphone named (exactly as Settings lists it, any
+        /// case, or a unique part of its name); the saved microphone stays.
+        #[arg(long, value_name = "NAME")]
+        mic: Option<String>,
         #[command(flatten)]
         output: Output,
     },
@@ -123,12 +137,14 @@ pub enum ControlCli {
         #[command(flatten)]
         output: Output,
     },
-    /// Transcribe a WAV file with the selected model and print it
-    /// (Labs › Transcribe files).
+    /// Transcribe an audio or video file with the selected model and print
+    /// the text.
     ///
-    /// Nothing is pasted, saved to History, or processed.
+    /// Reads WAV, M4A/MP4/MOV (AAC, ALAC), CAF, AIFF, MP3, FLAC, Ogg and
+    /// WebM (Vorbis, Opus). Works with Hex stopped. Nothing is pasted, saved
+    /// to History, or processed.
     Transcribe {
-        /// The WAV file to transcribe.
+        /// The recording to transcribe.
         file: std::path::PathBuf,
         /// A model id from `hex model list` (default: the selected model).
         #[arg(long)]
@@ -227,6 +243,13 @@ pub enum ControlCli {
         #[command(subcommand)]
         command: CaptureCommand,
     },
+    /// Print a shell completion script for `hex` (bash, zsh, fish, elvish,
+    /// or PowerShell).
+    Completions {
+        /// The shell to print a completion script for.
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
     /// Print Hex's recent log lines; works without Hex running.
     Logs {
         /// Read process.log (Rust and native diagnostics) instead of the
@@ -301,7 +324,8 @@ pub enum ModelCommand {
         /// A model id from `hex model list`.
         model: String,
         /// A language the model supports (default: its best match for the
-        /// current language).
+        /// current language), or a comma list such as en,es: Auto, picking
+        /// only among those (Labs › Only my languages).
         #[arg(long)]
         language: Option<String>,
         #[command(flatten)]
@@ -313,6 +337,12 @@ pub enum ModelCommand {
         model: Option<String>,
         #[arg(long)]
         language: Option<String>,
+        #[command(flatten)]
+        output: Output,
+    },
+    /// Swap the dictation model with the other one Labs › Model switch
+    /// shortcut saved, and back. Never downloads.
+    Switch {
         #[command(flatten)]
         output: Output,
     },
@@ -357,7 +387,8 @@ pub enum ModelCommand {
     /// Check Hex's copy of an import (or a found file) again; a copy whose contents
     /// still match is ready again.
     Repair { model: String },
-    /// Remove Hex's copy of an imported model, or forget a found one (its file stays).
+    /// Delete a downloaded model or Hex's copy of an import, or forget a found
+    /// file (it stays); never the selected model.
     Remove { model: String },
 }
 
@@ -385,19 +416,6 @@ pub enum WindowCommand {
     },
     /// Close the window. Hex keeps running in the menu bar.
     Hide {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Labs: open the window on a playground story by its path, name, or
-    /// slug (`Prototypes/HUD/Processing`, `prototypes-hud-processing`).
-    Story {
-        story: String,
-        /// The variant, by number from 1 or by name.
-        #[arg(long)]
-        variant: Option<String>,
-        /// Run the story's `r` trigger once it's open, as pressing R does.
-        #[arg(long)]
-        play: bool,
         #[command(flatten)]
         output: Output,
     },
@@ -440,14 +458,16 @@ pub fn finish(code: u8) -> ! {
     std::process::exit(code.into())
 }
 
-pub fn run(command: ControlCli) -> u8 {
+/// Runs `command`. `top_level` builds this OS's whole `hex` command tree, and
+/// only `completions` asks for it, so no other command pays for it.
+pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8 {
     match command {
         ControlCli::Remote { action } => send(ControlCommand::Remote { action }, Output::default()),
         ControlCli::Antigravity { action } => antigravity::run(action),
         ControlCli::ReleaseKeygen { key } => release::keygen(&key),
         ControlCli::ReleaseSign { key, files } => release::sign(&key, &files),
         ControlCli::Status { output } => send(ControlCommand::Status, output),
-        ControlCli::Start { output } => start(output),
+        ControlCli::Start { output } => launch::start(output),
         ControlCli::Quit { force, output } => send(ControlCommand::Quit { force }, output),
         ControlCli::Restart { force, output } => {
             if !running() {
@@ -455,8 +475,12 @@ pub fn run(command: ControlCli) -> u8 {
                 if crate::linux::service::instance_answers() {
                     return print(restart_older_hex(), output);
                 }
-                return start(output);
+                return launch::start(output);
             }
+            // Hex's instance outlives its local API, so take a handle on the
+            // process to wait for before Hex gets the quit.
+            #[cfg(not(target_os = "macos"))]
+            let restarting = crate::local_api::watch_running();
             #[cfg(target_os = "linux")]
             if let Err(error) = crate::linux::service::prepare_restart() {
                 return print(ControlReply::error("failed", format!("{error:#}")), output);
@@ -468,7 +492,7 @@ pub fn run(command: ControlCli) -> u8 {
                 Ok(ControlResponse {
                     reply: ControlReply::Done { .. },
                     ..
-                }) => print(reopen_after_restart(), output),
+                }) => print(launch::reopen_after_restart(restarting), output),
                 Ok(response) => print(response.reply, output),
                 Err(reply) => print(reply, output),
             }
@@ -477,13 +501,22 @@ pub fn run(command: ControlCli) -> u8 {
             action,
             print,
             raw,
+            mic,
             output,
         } => {
-            if let Err(error) = super::check_flags(action, print, raw) {
+            if let Err(error) = super::check_flags(action, print, raw, mic.is_some()) {
                 eprintln!("hex: {}", error.message);
                 return 2;
             }
-            send(ControlCommand::Dictation { action, print, raw }, output)
+            send(
+                ControlCommand::Dictation {
+                    action,
+                    print,
+                    raw,
+                    mic,
+                },
+                output,
+            )
         }
         ControlCli::PasteLast { output } => send(ControlCommand::PasteLast, output),
         ControlCli::TypedText { output } => send(ControlCommand::TypedText, output),
@@ -509,35 +542,14 @@ pub fn run(command: ControlCli) -> u8 {
                 language,
                 output,
             } => install_model(model, language, output),
+            ModelCommand::Switch { output } => send(ControlCommand::ModelSwitch, output),
             ModelCommand::Cancel { output } => send(ControlCommand::ModelCancel, output),
-            ModelCommand::Import { path, name } => report(import_model(&path, name.as_deref())),
-            ModelCommand::Rename { model, name } => report(imported(&model).and_then(|id| {
-                crate::transcription::custom_models::rename(id, &name)?;
-                println!("renamed\t{}", id.as_str());
-                Ok(())
-            })),
-            ModelCommand::Repair { model } => report(imported(&model).and_then(|id| {
-                crate::transcription::custom_models::repair(
-                    id,
-                    &std::sync::atomic::AtomicBool::new(false),
-                )?;
-                println!("ready\t{}", id.as_str());
-                Ok(())
-            })),
-            ModelCommand::Remove { model } => report(imported(&model).and_then(|id| {
-                let settings = crate::app_settings::AppSettings::load().unwrap_or_default();
-                if settings.transcription.model
-                    == crate::transcription::models::TranscriptionModelId::Custom(id)
-                {
-                    color_eyre::eyre::bail!(
-                        "{} is the selected model; choose another with `hex model use` first",
-                        id.as_str()
-                    );
-                }
-                crate::transcription::custom_models::remove(id)?;
-                println!("removed\t{}", id.as_str());
-                Ok(())
-            })),
+            ModelCommand::Import { path, name } => {
+                report(local_models::import(&path, name.as_deref()))
+            }
+            ModelCommand::Rename { model, name } => report(local_models::rename(&model, &name)),
+            ModelCommand::Repair { model } => report(local_models::repair(&model)),
+            ModelCommand::Remove { model } => report(local_models::remove(&model)),
             command => offline_model(command),
         },
         ControlCli::Window { command } => match command {
@@ -545,19 +557,6 @@ pub fn run(command: ControlCli) -> u8 {
                 send(ControlCommand::WindowShow { pane }, output)
             }
             WindowCommand::Hide { output } => send(ControlCommand::WindowHide, output),
-            WindowCommand::Story {
-                story,
-                variant,
-                play,
-                output,
-            } => send(
-                ControlCommand::WindowStory {
-                    story,
-                    variant,
-                    play,
-                },
-                output,
-            ),
         },
         ControlCli::Onboarding {
             command: OnboardingCommand::Reset { output },
@@ -591,6 +590,7 @@ pub fn run(command: ControlCli) -> u8 {
             lines,
             follow,
         } => logs(process, lines, follow),
+        ControlCli::Completions { shell } => completions::run(shell, top_level()),
         ControlCli::History(crate::control::transcript_cli::HistoryArgs {
             action: Some(crate::control::transcript_cli::HistoryAction::Clear { yes, output }),
             ..
@@ -612,7 +612,8 @@ pub fn run(command: ControlCli) -> u8 {
 }
 
 /// `hex model install`: the running Hex downloads in the background;
-/// without one, Linux and Windows download and select here.
+/// without one, Linux and Windows download here and macOS through an
+/// embedded service it starts, then the model is selected.
 fn install_model(model: Option<String>, language: Option<String>, output: Output) -> u8 {
     let model = match model {
         Some(model) => model,
@@ -621,17 +622,30 @@ fn install_model(model: Option<String>, language: Option<String>, output: Output
             Err(error) => return fail(&format!("couldn't read settings: {error:#}")),
         },
     };
-    #[cfg(not(target_os = "macos"))]
     if !running() {
         let selection = match selection(Some(model), language) {
             Ok(selection) => selection,
             Err(error) => return fail(&format!("{error:#}")),
         };
+        #[cfg(not(target_os = "macos"))]
         if let Err(error) = crate::transcription::local_transcriber::install(
             &selection,
             &std::sync::atomic::AtomicBool::new(false),
         ) {
             return fail(&format!("{error:#}"));
+        }
+        // macOS runs models only in a Hex process, so an embedded service
+        // downloads it, as `hex transcribe` does with Hex stopped.
+        #[cfg(target_os = "macos")]
+        {
+            embedded::exit_on_interrupt();
+            let prepared = embedded::endpoint()
+                .map_err(|message| ControlReply::error("unavailable", message))
+                .and_then(|endpoint| prepare::prepare(&endpoint, &selection));
+            embedded::done();
+            if let Err(reply) = prepared {
+                return print(reply, output);
+            }
         }
         return select_installed(&selection, output);
     }
@@ -642,7 +656,6 @@ fn install_model(model: Option<String>, language: Option<String>, output: Output
 /// made. A Hex that started while the model downloaded takes the choice;
 /// otherwise it is saved under the service lock `settings apply` uses, so a
 /// starting Hex is never written behind. An unchanged selection needs neither.
-#[cfg(not(target_os = "macos"))]
 fn select_installed(
     selection: &crate::transcription::models::TranscriptionSelection,
     output: Output,
@@ -650,7 +663,9 @@ fn select_installed(
     if crate::app_settings::AppSettings::read()
         .is_ok_and(|settings| settings.transcription == *selection)
     {
-        let name = crate::transcription::models::definition(selection.model).name;
+        let name = crate::transcription::models::definition(selection.model)
+            .name
+            .to_string();
         println!("{name} ({}) is already selected", selection.language);
         return 0;
     }
@@ -683,7 +698,6 @@ fn select_installed(
 }
 
 /// Hands a downloaded model to a Hex that started while it downloaded.
-#[cfg(not(target_os = "macos"))]
 fn select_in_running_hex(
     selection: &crate::transcription::models::TranscriptionSelection,
     output: Output,
@@ -699,11 +713,12 @@ fn select_in_running_hex(
 
 /// Records a downloaded model as the selected one, as the app's own switch
 /// does. An unchanged selection is left alone.
-#[cfg(not(target_os = "macos"))]
 fn save_selection(
     selection: &crate::transcription::models::TranscriptionSelection,
 ) -> color_eyre::Result<String> {
-    let name = crate::transcription::models::definition(selection.model).name;
+    let name = crate::transcription::models::definition(selection.model)
+        .name
+        .to_string();
     let mut settings = crate::app_settings::AppSettings::load()?;
     if settings.transcription == *selection {
         return Ok(format!(
@@ -715,29 +730,8 @@ fn save_selection(
     Ok(format!("Switched to {name} ({})", selection.language))
 }
 
-/// `hex model import`: checks, copies, and records the file here, in this
-/// process; a running Hex lists it at once.
-fn import_model(path: &std::path::Path, name: Option<&str>) -> color_eyre::Result<()> {
-    use crate::transcription::custom_models;
-    let id = custom_models::import(path, name, &std::sync::atomic::AtomicBool::new(false))?;
-    let definition = custom_models::definition(id);
-    println!("imported\t{}\t{}", id.as_str(), definition.name);
-    Ok(())
-}
-
-/// The import or found model in use that `model` names.
-fn imported(model: &str) -> color_eyre::Result<crate::transcription::models::CustomModelId> {
-    use crate::transcription::custom_models;
-    crate::transcription::models::CustomModelId::parse(model)
-        .filter(|id| custom_models::is_registered(*id))
-        .ok_or_else(|| {
-            color_eyre::eyre::eyre!("no imported model is {model}; run `hex model list`")
-        })
-}
-
 /// The selection a local model command names: `model` with its remembered
 /// language unless `language` is given, or the selected model.
-#[cfg(not(target_os = "macos"))]
 fn selection(
     model: Option<String>,
     language: Option<String>,
@@ -751,22 +745,29 @@ fn selection(
 /// `hex model status|devices|check|transcribe`, run in this process.
 #[cfg(not(target_os = "macos"))]
 fn offline_model(command: ModelCommand) -> u8 {
-    use crate::transcription::models::{definition, is_installed, is_verified, model_path};
+    use crate::transcription::models::{definition, model_path};
+    use crate::transcription::readiness::readiness;
     report((|| match command {
         ModelCommand::Status { model, language } => {
+            // Found catalog files count as installed, as `hex model list` says.
+            let _ = crate::transcription::found_models::scan();
             let selection = selection(model, language)?;
             let model = definition(selection.model);
-            let installed = is_installed(model, &selection.language);
+            let status = readiness(&model, &selection.language);
             println!(
                 "{}\t{}\t{}\t{}",
-                if installed { "installed" } else { "missing" },
-                if installed && is_verified(model) {
+                if status.installed {
+                    "installed"
+                } else {
+                    "missing"
+                },
+                if status.ready {
                     "verified"
                 } else {
                     "unverified"
                 },
                 model.name,
-                model_path(model)?.display()
+                model_path(&model)?.display()
             );
             Ok(())
         }
@@ -829,8 +830,32 @@ fn meetings(command: crate::control::transcript_cli::MeetingsCommand) -> u8 {
         MeetingsCommand::Record { title, output } => {
             send(ControlCommand::MeetingRecord { title }, output)
         }
-        MeetingsCommand::Stop { output } => send(ControlCommand::MeetingStop, output),
+        MeetingsCommand::Stop { id, output } => send(ControlCommand::MeetingStop { id }, output),
         MeetingsCommand::CopyLast { output } => send(ControlCommand::MeetingCopyLast, output),
+        MeetingsCommand::Delete { id, output } => {
+            send(ControlCommand::MeetingDelete { id }, output)
+        }
+        MeetingsCommand::Retranscribe {
+            id,
+            cancel: true,
+            output,
+            ..
+        } => send(ControlCommand::MeetingRetranscribeCancel { id }, output),
+        MeetingsCommand::Retranscribe {
+            id,
+            language,
+            output,
+            ..
+        } => send(ControlCommand::MeetingRetranscribe { id, language }, output),
+        MeetingsCommand::RestoreTranscript { id, output } => {
+            send(ControlCommand::MeetingRestoreTranscript { id }, output)
+        }
+        MeetingsCommand::Import {
+            file,
+            title,
+            started_at,
+            output,
+        } => meeting_import::import(&file, title, started_at.as_deref(), output),
         command => report(crate::control::transcript_cli::meetings(&command)),
     }
 }
@@ -937,30 +962,53 @@ pub enum CaptureCommand {
         #[command(flatten)]
         output: Output,
     },
-    /// What routing sees for a capture and what it decides (Scrawl's
-    /// `route --explain`). Sends nothing.
+    /// What routing sees for a capture or a page URL, and what it decides. Sends nothing.
     Route {
         /// A bundle name, path, or `latest`.
-        capture: String,
+        #[arg(required_unless_present = "url")]
+        capture: Option<String>,
+        /// Explain this page URL instead of a capture, without recording anything
+        /// (`http://myapp.localhost:1355/board`).
+        #[arg(long, value_name = "URL", conflicts_with = "capture")]
+        url: Option<String>,
         /// Accepted for Scrawl's spelling; `route` only ever explains.
         #[arg(long, hide = true)]
         explain: bool,
-        /// Ask Jev again now (one call).
+        /// Ask Jev again now (one call); `--url` never asks.
         #[arg(long)]
         ask_jev: bool,
         #[command(flatten)]
         output: Output,
     },
+    /// Print a capture's summary, its marks, or its manifest, for a coding agent
+    /// (Labs › Agent tools for captures).
+    Inspect(annotate_read::Inspect),
+    /// A dense sheet of frames around a moment or a mark, for a coding agent
+    /// (Labs › Agent tools for captures).
+    Zoom(annotate_read::Zoom),
+    /// Extract frames across a time range, one PNG each, for a coding agent
+    /// (Labs › Agent tools for captures).
+    Frames(annotate_read::Frames),
+    /// Print the skill that teaches a coding agent to read captures
+    /// (Labs › Agent tools for captures).
+    Skill,
 }
 
 /// Runs `hex capture`: on macOS through the running Hex; on Linux the
 /// folder reads (`list`, `show`, `route`, `send`) run here, and the
 /// recording commands go to the running Hex's listener; on Windows every
-/// command goes to the running Hex. A build without the capture engine
-/// answers `unsupported`.
+/// command goes to the running Hex. The agent reads (`inspect`, `zoom`,
+/// `frames`, and `skill`) run here, in the CLI process, on every OS. A build
+/// without the capture engine answers `unsupported`.
 pub fn capture(command: CaptureCommand) -> u8 {
     use crate::control::{ControlCommand as C, ScrawlCaptureAction as A};
+    // The reads run here, on every OS: they only touch bundle files and the
+    // video decoder, so Hex needn't be running.
     let (command, output) = match command {
+        CaptureCommand::Inspect(args) => return annotate_read::inspect(args),
+        CaptureCommand::Zoom(args) => return annotate_read::zoom(args),
+        CaptureCommand::Frames(args) => return annotate_read::frames(args),
+        CaptureCommand::Skill => return annotate_read::skill(),
         #[cfg(target_os = "linux")]
         CaptureCommand::Start {
             area: Some(area),
@@ -1000,10 +1048,20 @@ pub fn capture(command: CaptureCommand) -> u8 {
         ),
         CaptureCommand::Route {
             capture,
+            url,
             explain: _,
             ask_jev,
             output,
-        } => (C::ScrawlCaptureRoute { capture, ask_jev }, output),
+        } => match (capture, url) {
+            (Some(capture), _) => (C::ScrawlCaptureRoute { capture, ask_jev }, output),
+            (None, Some(url)) => return explain_route_url(&url, output),
+            (None, None) => {
+                return print(
+                    ControlReply::error("invalid", "route needs a capture or --url"),
+                    output,
+                );
+            }
+        },
         CaptureCommand::Undo { output } => (C::ScrawlCaptureUndo, output),
         #[cfg(target_os = "linux")]
         CaptureCommand::Draw { output } => {
@@ -1039,6 +1097,31 @@ pub fn capture(command: CaptureCommand) -> u8 {
             _ => unreachable!("only capture commands"),
         };
         print(reply.unwrap_or_else(ControlReply::from), output)
+    }
+}
+
+/// `hex annotate route --url`: the dry run runs here, on every OS, and never needs Hex
+/// running or a capture.
+fn explain_route_url(url: &str, output: Output) -> u8 {
+    match crate::capture_host::routing::explain_url(url) {
+        Ok(explanation) => {
+            if output.json {
+                let body = serde_json::json!({
+                    "version": CONTROL_VERSION,
+                    "urlRoute": explanation,
+                });
+                return match serde_json::to_string_pretty(&body) {
+                    Ok(json) => {
+                        println!("{json}");
+                        0
+                    }
+                    Err(error) => fail(&error.to_string()),
+                };
+            }
+            print!("{}", explanation.text());
+            0
+        }
+        Err(error) => print(ControlReply::error("invalid", format!("{error:#}")), output),
     }
 }
 
@@ -1151,7 +1234,7 @@ fn apply_offline(values: &serde_json::Map<String, serde_json::Value>) -> Control
                     "Every setting already has its value",
                 ));
             }
-            change.settings.save().map_err(|error| {
+            before.update(&change.settings).map_err(|error| {
                 super::ControlError::new("internal", format!("couldn't save: {error:#}"))
             })?;
             Ok(ControlReply::done(change.message))
@@ -1252,158 +1335,6 @@ fn restart_older_hex() -> ControlReply {
         std::thread::sleep(Duration::from_millis(200));
     }
     ControlReply::done("Restarted Hex; it isn't answering yet (it may be loading its model)")
-}
-
-#[cfg(target_os = "macos")]
-fn start(output: Output) -> u8 {
-    use std::time::{Duration, Instant};
-
-    if let Some(pid) = crate::local_api::running_pid() {
-        return print(
-            ControlReply::unchanged(format!("Hex is already running (pid {pid})")),
-            output,
-        );
-    }
-    let arguments = open_arguments(
-        installed_bundle().as_deref(),
-        crate::app_paths::is_macos_test_build(),
-        std::env::vars_os(),
-    );
-    match std::process::Command::new("/usr/bin/open")
-        .args(arguments)
-        .status()
-    {
-        Ok(status) if status.success() => {}
-        Ok(_) | Err(_) => {
-            return print(
-                ControlReply::error("failed", "couldn't open Hex.app; is it installed?"),
-                output,
-            );
-        }
-    }
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(20) {
-        if let Some(pid) = crate::local_api::running_pid() {
-            return print(
-                ControlReply::done(format!("Started Hex (pid {pid})")),
-                output,
-            );
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    print(
-        ControlReply::done("Opened Hex; it isn't answering yet (setup may be waiting)"),
-        output,
-    )
-}
-
-/// `hex start` on Linux and Windows: a detached `hex app --hidden`, which
-/// forwards to the running Hex, starts its systemd unit, or becomes Hex,
-/// then waits until it answers.
-#[cfg(not(target_os = "macos"))]
-fn start(output: Output) -> u8 {
-    print(start_reply(), output)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn start_reply() -> ControlReply {
-    use std::time::{Duration, Instant};
-
-    if running() {
-        return ControlReply::unchanged("Hex is already running");
-    }
-    #[cfg(target_os = "linux")]
-    if crate::linux::service::instance_answers() {
-        return older_hex();
-    }
-    let executable = match std::env::current_exe() {
-        Ok(executable) => executable,
-        Err(error) => return ControlReply::error("failed", format!("couldn't find hex: {error}")),
-    };
-    let mut command = std::process::Command::new(executable);
-    command
-        .args(["app", "--hidden"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(target_os = "linux")]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: no console, and
-        // Ctrl-C in this terminal doesn't reach it.
-        command.creation_flags(0x0000_0008 | 0x0000_0200);
-    }
-    if let Err(error) = command.spawn() {
-        return ControlReply::error("failed", format!("couldn't start Hex: {error}"));
-    }
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(20) {
-        if running() {
-            return ControlReply::done("Started Hex");
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    ControlReply::done("Started Hex; it isn't answering yet (it may be loading its model)")
-}
-
-/// After a restart's quit on Linux and Windows: waits for the old Hex to
-/// go, then starts the new one. A Linux unit restarts by itself.
-#[cfg(not(target_os = "macos"))]
-fn reopen_after_restart() -> ControlReply {
-    use std::time::{Duration, Instant};
-
-    #[cfg(target_os = "linux")]
-    if crate::linux::service::supervised() {
-        return ControlReply::done("Restarting Hex");
-    }
-    let started = Instant::now();
-    while running() {
-        if started.elapsed() > Duration::from_secs(30) {
-            return ControlReply::error(
-                "failed",
-                "Hex is still finishing its work; run `hex start` once it quits",
-            );
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    start_reply()
-}
-
-/// `open` arguments for `hex start`: the caller's `HEX_*` environment, then
-/// the Hex.app this `hex` belongs to, or the installed app by bundle id.
-#[cfg(target_os = "macos")]
-fn open_arguments(
-    bundle: Option<&std::path::Path>,
-    test_build: bool,
-    vars: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
-) -> Vec<std::ffi::OsString> {
-    let mut arguments = crate::desktop::onboarding::open_env_arguments(vars);
-    match bundle {
-        Some(bundle) => arguments.push(bundle.into()),
-        None => arguments.extend([
-            "-b".into(),
-            if test_build {
-                "anomaly.hex.test"
-            } else {
-                "anomaly.hex"
-            }
-            .into(),
-        ]),
-    }
-    arguments
-}
-
-/// The Hex.app this `hex` belongs to, when it runs from (or links into) one.
-#[cfg(target_os = "macos")]
-fn installed_bundle() -> Option<std::path::PathBuf> {
-    let executable = std::fs::canonicalize(std::env::current_exe().ok()?).ok()?;
-    executable
-        .ancestors()
-        .nth(3)
-        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
-        .map(ToOwned::to_owned)
 }
 
 fn logs(process: bool, lines: usize, follow: bool) -> u8 {
@@ -1528,44 +1459,6 @@ mod tests {
         ));
     }
 
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn start_forwards_the_callers_hex_environment() {
-        let vars = || {
-            [
-                ("HOME", "/Users/alex"),
-                ("HEX_RETAIN_DICTATION_AUDIO", "1"),
-                ("HEX_ENABLE_LLM", "1"),
-            ]
-            .map(|(key, value)| (key.into(), value.into()))
-        };
-        let strings = |arguments: Vec<std::ffi::OsString>| {
-            arguments
-                .into_iter()
-                .map(|argument| argument.into_string().unwrap())
-                .collect::<Vec<_>>()
-        };
-        let env = [
-            "--env",
-            "HEX_ENABLE_LLM=1",
-            "--env",
-            "HEX_RETAIN_DICTATION_AUDIO=1",
-        ];
-        let bundle = std::path::Path::new("/Applications/Hex.app");
-        assert_eq!(
-            strings(open_arguments(Some(bundle), false, vars())),
-            [&env[..], &["/Applications/Hex.app"]].concat()
-        );
-        assert_eq!(
-            strings(open_arguments(None, false, vars())),
-            [&env[..], &["-b", "anomaly.hex"]].concat()
-        );
-        assert_eq!(
-            strings(open_arguments(None, true, [])),
-            ["-b", "anomaly.hex.test"]
-        );
-    }
-
     #[test]
     fn one_setting_prints_its_bare_value() {
         let setting = |key: &str, value: Value| SettingValue {
@@ -1624,8 +1517,28 @@ mod tests {
         assert!(text.starts_with("Hex 2.3.1 (pid 42, 412 MB)\n"));
         assert!(text.contains("Meeting      recording “Design sync” for 1:02:03\n"));
         assert!(text.ends_with("Labs         none\n"));
-        report.labs = vec!["live-text".into(), "meetings".into()];
-        assert!(human_status(&report).ends_with("Labs         live-text, meetings\n"));
+        report.labs = vec!["live-text".into(), "meeting-shortcut".into()];
+        assert!(human_status(&report).ends_with("Labs         live-text, meeting-shortcut\n"));
+    }
+
+    #[test]
+    fn status_reads_the_speech_backend() {
+        let mut report = StatusReport::default();
+        report.model.backend = Some(crate::transcription::SpeechBackend {
+            kind: "vulkan".into(),
+            device: "AMD Radeon RX 9060 XT".into(),
+            crash_fallback: false,
+        });
+        assert!(human_status(&report).contains("Speech       Vulkan — AMD Radeon RX 9060 XT\n"));
+        report.model.backend = Some(crate::transcription::SpeechBackend {
+            kind: "cpu".into(),
+            device: "CPU".into(),
+            crash_fallback: true,
+        });
+        assert!(human_status(&report).contains("Speech       CPU (GPU start crashed twice)\n"));
+        // A stopped or unloaded model reports no device, so the line goes.
+        report.model.backend = None;
+        assert!(!human_status(&report).contains("Speech       "));
     }
 
     #[test]

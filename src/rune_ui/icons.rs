@@ -5,12 +5,16 @@ use rune::Icon;
 
 macro_rules! line_icon {
     ($static:ident, $name:literal, [$($d:literal),+ $(,)?]) => {
+        line_icon!($static, $name, "1.75", [$($d),+]);
+    };
+    ($static:ident, $name:literal, $width:literal, [$($d:literal),+ $(,)?]) => {
         pub(super) static $static: Icon = Icon {
             name: $name,
             view: 24.0,
             body: concat!($(
                 "<path d=\"", $d,
-                "\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+                "\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"", $width,
+                "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
             ),+),
         };
     };
@@ -73,6 +77,18 @@ line_icon!(
     ]
 );
 line_icon!(
+    MIC_OFF,
+    "hex-row-mic-off",
+    [
+        "M12 19v3",
+        "M15 9.34V5a3 3 0 0 0-5.68-1.33",
+        "M16.95 16.95A7 7 0 0 1 5 12v-2",
+        "M18.89 13.23A7.12 7.12 0 0 0 19 12v-2",
+        "m2 2 20 20",
+        "M9 9v3a3 3 0 0 0 5.12 2.12",
+    ]
+);
+line_icon!(
     POWER,
     "hex-row-power",
     ["M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04"]
@@ -108,14 +124,18 @@ line_icon!(
         "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z",
     ]
 );
-line_icon!(
-    BOOK,
-    "hex-row-book",
-    [
-        "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20",
-        "m8 13 4-7 4 7",
-        "M9.1 11h5.7",
-    ]
+macro_rules! book_icons {
+    ($outline:literal) => {
+        line_icon!(PLAIN_BOOK, "hex-plain-book", [$outline]);
+        line_icon!(
+            BOOK,
+            "hex-row-book",
+            [$outline, "m8 13 4-7 4 7", "M9.1 11h5.7"]
+        );
+    };
+}
+book_icons!(
+    "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
 );
 line_icon!(
     PASTE,
@@ -177,15 +197,6 @@ line_icon!(
     ]
 );
 line_icon!(
-    MUSIC,
-    "hex-row-music",
-    [
-        "M9 18V5l12-2v13",
-        "M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
-        "M15 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
-    ]
-);
-line_icon!(
     GLOBE,
     "hex-row-globe",
     [
@@ -216,6 +227,16 @@ line_icon!(
     "hex-row-sparkles",
     [
         "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",
+    ]
+);
+// [`SPARKLES`] at the theme's outline weight, 1 pt drawn at 16 pt, so it
+// sits beside `OUTLINE_COPY` in a detail's quiet actions.
+line_icon!(
+    SPARKLES_OUTLINE,
+    "hex-sparkles-outline",
+    "1.5",
+    [
+        "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
     ]
 );
 line_icon!(
@@ -264,6 +285,34 @@ line_icon!(
     ]
 );
 line_icon!(
+    ERASER,
+    "hex-row-eraser",
+    [
+        "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21",
+        "m5.082 11.09 8.828 8.828",
+    ]
+);
+line_icon!(
+    TAG,
+    "hex-row-tag",
+    [
+        "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
+        "M7.5 7.5h.01",
+    ]
+);
+line_icon!(
+    LIST,
+    "hex-row-list",
+    [
+        "M3 5h.01",
+        "M3 12h.01",
+        "M3 19h.01",
+        "M8 5h13",
+        "M8 12h13",
+        "M8 19h13"
+    ]
+);
+line_icon!(
     CIRCLE_X,
     "hex-row-circle-x",
     [
@@ -287,8 +336,23 @@ line_icon!(
 );
 line_icon!(BOX_TOOL, "hex-row-box", ["M4 5h16v14H4z"]);
 line_icon!(TEXT_TOOL, "hex-row-text-tool", ["M5 5h14", "M12 5v15"]);
+pub(super) static REDACT_TOOL: Icon = Icon {
+    name: "hex-row-redact",
+    view: 24.0,
+    body: r#"<path d="M3 4h18v2H3zM2 9h20v6H2zM3 18h12v2H3z" fill="currentColor"/>"#,
+};
 line_icon!(
     CROP_TOOL,
     "hex-row-crop",
     ["M7 2.5V17h14.5", "M2.5 7H17v14.5"]
+);
+line_icon!(
+    UNDO,
+    "hex-row-undo",
+    ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]
+);
+line_icon!(
+    REDO,
+    "hex-row-redo",
+    ["m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"]
 );

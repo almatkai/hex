@@ -66,7 +66,7 @@ fn entries(ui: &Ui) -> Vec<Entry<'_>> {
                     .any(|found| found.catalog == Some(model))
                     || ui
                         .picker
-                        .installed(definition, definition.language_for(&language)),
+                        .installed(&definition, definition.language_for(&language)),
             }
         })
         .chain(
@@ -128,10 +128,11 @@ fn row(
     model: ItemStatus,
 ) -> ChoiceRow {
     let name = match entry {
-        Entry::Catalog { model, .. } => transcription_models::definition(*model).name,
-        Entry::Found(found) => found.catalog.map_or(found.name.as_str(), |id| {
-            transcription_models::definition(id).name
-        }),
+        Entry::Catalog { model, .. } => transcription_models::definition(*model).name.to_string(),
+        Entry::Found(found) => found.catalog.map_or_else(
+            || found.name.clone(),
+            |id| transcription_models::definition(id).name.to_string(),
+        ),
     };
     let started = selected && ui.found.picked.is_some();
     let line = match (entry, started, model) {

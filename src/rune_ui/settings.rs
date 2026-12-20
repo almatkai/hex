@@ -2,13 +2,14 @@
 //! cards with the shortcuts in their place, Advanced options behind a
 //! disclosure, and recording shortcuts through the host.
 
+use crate::rune_ui::lists::row_button;
 use std::time::{Duration, Instant};
 
 use rune::{Edge, El, Key, KeyEvent, Transition, Tx, col, row, spacer, text};
 
 use super::controls::{
-    ButtonKind, Choice, DESCRIPTION, KEY_GAP, KeySize, METRICS, Paint, button, keycap, note,
-    pulsing_dot, section, setting_row, status_dot,
+    ButtonKind, Choice, DESCRIPTION, KEY_GAP, KeySize, METRICS, Paint, keycap, note, pulsing_dot,
+    section, setting_row, status_dot,
 };
 use super::host;
 use super::{Menu, Request, Service, ShortcutTarget, Ui};
@@ -27,13 +28,6 @@ use self::grants::{on_gnome, portal_grant};
 
 static CHECK: &rune::Icon = &rune_theme_opencode::icons::CHECK_SMALL;
 
-pub(super) const SOUND_VOLUME_STEPS: [(&str, f32); 5] = [
-    ("Off", 0.0),
-    ("25%", 0.25),
-    ("50%", 0.5),
-    ("75%", 0.75),
-    ("100%", 1.0),
-];
 /// How long a newly saved shortcut shows "Saved".
 const SAVED_FOR: Duration = Duration::from_secs(1);
 /// How long to wait for the service to start a requested shortcut edit.
@@ -225,7 +219,12 @@ pub(super) fn modifier_only_hint(peak: HotkeyModifiers) -> &'static str {
 }
 
 /// Saves a recorded chord, or keeps listening with why it was rejected.
+/// Plain ⌫ (or Delete) turns a shortcut that can be off off.
 fn record(ui: &mut Ui, target: ShortcutTarget, binding: Result<HotkeyBinding, &'static str>) {
+    if can_turn_off(target) && binding.as_ref().is_ok_and(HotkeyBinding::is_bare_erase) {
+        erase(ui, target);
+        return;
+    }
     let message = match binding.and_then(|binding| {
         validate(&ui.settings, target, &binding)?;
         Ok(binding)
@@ -336,7 +335,10 @@ pub(super) fn recorded_binding(event: &KeyEvent) -> Result<HotkeyBinding, &'stat
     // their Labs toggles in `validate` (Linux).
     let lone_labs_key = cfg!(target_os = "linux")
         && (HotkeyKey::section_name(&name) || HotkeyKey::special_name(&name));
-    if modifiers.is_empty() && !matches!(event.key, Key::Function(_)) && !lone_labs_key {
+    // Plain ⌫ or Delete turns an optional shortcut off (`record`);
+    // `validate` refuses it as a binding.
+    let erase = matches!(event.key, Key::Backspace | Key::Delete);
+    if modifiers.is_empty() && !matches!(event.key, Key::Function(_)) && !lone_labs_key && !erase {
         return Err(tr("Add a modifier"));
     }
     Ok(HotkeyBinding {
@@ -350,73 +352,37 @@ pub(super) fn validate(
     target: ShortcutTarget,
     binding: &HotkeyBinding,
 ) -> Result<(), &'static str> {
-    // A bare left click would swallow every click, this window's included.
-    if binding.is_bare_primary_click() {
-        return Err(tr("Add a modifier"));
-    }
-    // Menu, Pause, and Scroll Lock need Labs › Special keys alone (Linux).
-    if cfg!(target_os = "linux")
-        && binding.key.as_ref().is_some_and(HotkeyKey::is_special)
-        && !settings.special_keys_allowed()
-    {
-        return Err(if binding.modifiers.is_empty() {
-            tr("Add a modifier")
-        } else {
-            tr("Unsupported key")
-        });
-    }
-    // The ISO section key alone needs Labs › Section key alone (Linux,
-    // macOS).
-    if cfg!(any(target_os = "linux", target_os = "macos"))
-        && binding.is_lone_section_key()
-        && !settings.section_key_allowed()
-    {
-        return Err(tr("Add a modifier"));
-    }
-    // A navigation key alone needs Labs › Special keys alone (Windows).
-    if cfg!(target_os = "windows")
-        && binding.is_lone_navigation_key()
-        && !settings.special_keys_allowed()
-    {
-        return Err(tr("Add a modifier"));
-    }
-    host::validate_hotkey(target, binding)?;
-    if conflicts(settings, target, binding) {
-        return Err(tr("Already in use"));
-    }
-    Ok(())
+    use crate::app_settings::{ShortcutRefusal, ShortcutValidationError, validate_shortcut};
+    let slot = super::shortcut_rule::slot_of(target);
+    validate_shortcut(settings, settings, slot, binding, |_, binding| {
+        host::validate_hotkey(target, binding)
+    })
+    .map_err(|error| match error {
+        ShortcutValidationError::Host(message) => message,
+        ShortcutValidationError::Policy(refusal) => match refusal {
+            ShortcutRefusal::BarePrimaryClick
+            | ShortcutRefusal::BareErase
+            | ShortcutRefusal::NeedsSectionKeyLab
+            | ShortcutRefusal::NeedsNavigationKeyLab { .. }
+            | ShortcutRefusal::NeedsSpecialKeysLab { alone: true, .. }
+            | ShortcutRefusal::NeedsModifierForKey { .. } => tr("Add a modifier"),
+            ShortcutRefusal::NeedsMouseShortcutsLab
+            | ShortcutRefusal::NeedsMicrophoneKeyLab
+            | ShortcutRefusal::MicrophoneKeyOnScreenshot
+            | ShortcutRefusal::NeedsSpecialKeysLab { alone: false, .. } => tr("Unsupported key"),
+            ShortcutRefusal::InUse => tr("Already in use"),
+        },
+    })
 }
 
 /// Whether `binding` overlaps a shortcut `target` must not share: the other
-/// active shortcuts and, where meetings exist (macOS), meeting paste.
+/// active shortcuts.
 pub(super) fn conflicts(
     settings: &AppSettings,
     target: ShortcutTarget,
     binding: &HotkeyBinding,
 ) -> bool {
-    use crate::app_settings::HotkeySlot;
-    let slot = match target {
-        ShortcutTarget::Dictation => HotkeySlot::Dictation,
-        ShortcutTarget::PasteLast => HotkeySlot::PasteLast,
-        ShortcutTarget::RawDictation => HotkeySlot::RawDictation,
-        #[cfg(target_os = "linux")]
-        ShortcutTarget::TypedText => HotkeySlot::TypedText,
-        ShortcutTarget::Cancel => HotkeySlot::Cancel,
-        #[cfg(hex_capture)]
-        ShortcutTarget::Capture => HotkeySlot::Capture,
-        #[cfg(all(hex_capture, target_os = "macos"))]
-        ShortcutTarget::CaptureReplay => HotkeySlot::CaptureReplay,
-        ShortcutTarget::SecondDictation => HotkeySlot::SecondDictation,
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ExtraDictation(index) => HotkeySlot::ExtraDictation(index),
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        ShortcutTarget::TerminalPaste => HotkeySlot::TerminalPaste,
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::Screenshot => HotkeySlot::Screenshot,
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotRecord => HotkeySlot::ScreenshotRecord,
-    };
-    settings.hotkey_in_use(slot, binding)
+    settings.hotkey_in_use(super::shortcut_rule::slot_of(target), binding)
 }
 
 pub(super) fn desktop_shortcut(binding: &HotkeyBinding) -> DesktopShortcut {
@@ -436,31 +402,7 @@ pub(super) fn desktop_shortcut(binding: &HotkeyBinding) -> DesktopShortcut {
 }
 
 pub(super) fn binding(settings: &AppSettings, target: ShortcutTarget) -> Option<&HotkeyBinding> {
-    match target {
-        ShortcutTarget::Dictation => Some(&settings.dictation_hotkey),
-        ShortcutTarget::PasteLast => settings.paste_last_hotkey.as_ref(),
-        ShortcutTarget::RawDictation => settings.raw_dictation_hotkey.as_ref(),
-        #[cfg(target_os = "linux")]
-        ShortcutTarget::TypedText => settings.typed_text_hotkey.as_ref(),
-        ShortcutTarget::Cancel => Some(&settings.cancel_hotkey),
-        #[cfg(hex_capture)]
-        ShortcutTarget::Capture => Some(&settings.capture.hotkey),
-        #[cfg(all(hex_capture, target_os = "macos"))]
-        ShortcutTarget::CaptureReplay => settings.capture.replay_hotkey.as_ref(),
-        ShortcutTarget::SecondDictation => settings.second_dictation_hotkey.as_ref(),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ExtraDictation(index) => settings
-            .extra_dictation_hotkeys
-            .get(index)?
-            .binding
-            .as_ref(),
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        ShortcutTarget::TerminalPaste => settings.terminal_paste_hotkey.as_ref(),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::Screenshot => Some(&settings.screenshots.hotkey),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotRecord => settings.screenshots.record_hotkey.as_ref(),
-    }
+    super::shortcut_rule::slot_of(target).get(settings)
 }
 
 pub(super) fn set_binding(
@@ -468,35 +410,33 @@ pub(super) fn set_binding(
     target: ShortcutTarget,
     binding: HotkeyBinding,
 ) {
-    match target {
-        ShortcutTarget::Dictation => settings.dictation_hotkey = binding,
-        ShortcutTarget::PasteLast => settings.paste_last_hotkey = Some(binding),
-        ShortcutTarget::RawDictation => settings.raw_dictation_hotkey = Some(binding),
-        #[cfg(target_os = "linux")]
-        ShortcutTarget::TypedText => settings.typed_text_hotkey = Some(binding),
-        ShortcutTarget::Cancel => settings.cancel_hotkey = binding,
-        #[cfg(hex_capture)]
-        ShortcutTarget::Capture => settings.capture.hotkey = binding,
-        #[cfg(all(hex_capture, target_os = "macos"))]
-        ShortcutTarget::CaptureReplay => settings.capture.replay_hotkey = Some(binding),
-        ShortcutTarget::SecondDictation => settings.second_dictation_hotkey = Some(binding),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ExtraDictation(index) => {
-            // A row removed while its recorder commits keeps the rest.
-            if let Some(row) = settings.extra_dictation_hotkeys.get_mut(index) {
-                row.binding = Some(binding);
-            }
-        }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        ShortcutTarget::TerminalPaste => settings.terminal_paste_hotkey = Some(binding),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::Screenshot => settings.screenshots.hotkey = binding,
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotRecord => settings.screenshots.record_hotkey = Some(binding),
+    super::shortcut_rule::slot_of(target).set(settings, binding);
+}
+
+/// The shortcuts in General and Output that can be off: plain ⌫ while
+/// recording one turns it off.
+pub(super) fn can_turn_off(target: ShortcutTarget) -> bool {
+    super::shortcut_rule::slot_of(target).can_turn_off()
+}
+
+/// Stops recording and turns `target` off, as plain ⌫ in its recorder
+/// does, or a press on the recorder's ⌫ key (Labs › New settings window).
+pub(super) fn erase(ui: &mut Ui, target: ShortcutTarget) {
+    cancel_capture(ui);
+    if ui.update(|settings| turn_off(settings, target)) {
+        ui.capture = Capture::Saved {
+            target,
+            until: None,
+        };
     }
 }
 
-/// Labs › Restore shortcut default: puts `default` back as `target`'s
+/// Turns off a shortcut [`can_turn_off`] allows; others keep their binding.
+pub(super) fn turn_off(settings: &mut AppSettings, target: ShortcutTarget) {
+    super::shortcut_rule::slot_of(target).turn_off(settings);
+}
+
+/// A shortcut row's Reset: puts `default` back as `target`'s
 /// shortcut under the rules a recorded one meets. A default another
 /// shortcut already uses changes nothing and opens the recorder with the
 /// usual conflict, so another can be recorded.
@@ -518,25 +458,25 @@ pub(super) fn restore_default(ui: &mut Ui, target: ShortcutTarget, default: Hotk
     }
 }
 
-pub(super) fn sound_volume_index(settings: &AppSettings) -> usize {
-    if !settings.sound_effects {
-        return 0;
+/// The tone volume the slider shows: zero while tones are off.
+pub(super) fn sound_volume(settings: &AppSettings) -> f32 {
+    if settings.sound_effects {
+        settings.sound_effect_volume.clamp(0.0, 1.0)
+    } else {
+        0.0
     }
-    SOUND_VOLUME_STEPS[1..]
-        .iter()
-        .enumerate()
-        .min_by(|(_, (_, left)), (_, (_, right))| {
-            (settings.sound_effect_volume - left)
-                .abs()
-                .total_cmp(&(settings.sound_effect_volume - right).abs())
-        })
-        .map_or(0, |(index, _)| index + 1)
 }
 
 pub(super) fn toggle_menu(ui: &mut Ui, menu: Menu) {
     ui.open = (ui.open != Some(menu)).then_some(menu);
-    if matches!(ui.open, Some(Menu::Microphone)) {
+    if matches!(
+        ui.open,
+        Some(Menu::Microphone | Menu::Pick("backup-microphone"))
+    ) {
         refresh_microphones(ui);
+    }
+    if matches!(ui.open, Some(Menu::Pick("meeting-audio-source"))) {
+        super::meetings::audio_source::refresh(ui);
     }
 }
 
@@ -547,7 +487,7 @@ pub(super) fn refresh_microphones(ui: &mut Ui) {
     if matches!(ui.service, Service::Fixture(_)) || ui.microphones_listing.is_some() {
         return;
     }
-    ui.microphones_route = Some(crate::audio::input_route_generation());
+    ui.microphones_route = Some(crate::audio::input_listing_generation());
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let spawned = std::thread::Builder::new()
         .name("hex-microphones".into())
@@ -558,6 +498,12 @@ pub(super) fn refresh_microphones(ui: &mut Ui) {
         Ok(_) => ui.microphones_listing = Some(receiver),
         Err(error) => ui.microphones = Err(error.to_string()),
     }
+}
+
+/// Whether the inputs, or what Settings says about them, changed since
+/// `microphones` was listed.
+pub(super) fn microphones_outdated(ui: &Ui) -> bool {
+    ui.microphones_route != Some(crate::audio::input_listing_generation())
 }
 
 /// Adopts a finished listing. Returns whether the microphones changed.
@@ -584,8 +530,20 @@ pub(super) fn missing_microphone(ui: &Ui) -> Option<&str> {
     let listed = ui.microphones.as_ref().ok();
     ui.settings.microphone.as_deref().filter(|saved| {
         listed.is_some_and(|devices| {
-            !devices.names.is_empty() && !devices.names.iter().any(|name| name == saved)
+            !devices.names.is_empty()
+                && !devices.names.iter().any(|name| name == saved)
+                && !devices.also_opens.iter().any(|name| name == saved)
         })
+    })
+}
+
+/// A saved microphone that still opens though the list leaves it out (an
+/// ALSA name saved before Linux listed the sound server's microphones).
+fn unlisted_saved_microphone(ui: &Ui) -> Option<&str> {
+    let devices = ui.microphones.as_ref().ok()?;
+    ui.settings.microphone.as_deref().filter(|saved| {
+        !devices.names.iter().any(|name| name == saved)
+            && devices.also_opens.iter().any(|name| name == saved)
     })
 }
 
@@ -621,6 +579,14 @@ pub(super) fn microphone_choices(ui: &Ui) -> Vec<Choice> {
             }
         }));
     }
+    if let Some(saved) = unlisted_saved_microphone(ui) {
+        devices.push(Choice {
+            label: saved.to_owned(),
+            detail: None,
+            selected: true,
+            choose: Box::new(|ui: &mut Ui| ui.open = None),
+        });
+    }
     if let Some(saved) = missing_microphone(ui) {
         devices.push(Choice {
             label: saved.to_owned(),
@@ -646,7 +612,7 @@ pub(super) fn error_notes(p: Paint, error: &str) -> [El; 2] {
 pub(super) fn listener_card(ui: &Ui, p: Paint) -> (String, El) {
     let running = ui.running();
     let status = match &ui.view {
-        Some(view) => tr(&view.listener.status).to_string(),
+        Some(view) => tr(view.listener.status.name()).to_string(),
         None if matches!(ui.service, Service::Fixture(_)) || ui.connection_error.is_some() => {
             tr("Service disconnected").to_string()
         }
@@ -708,7 +674,7 @@ pub(super) fn listener_card(ui: &Ui, p: Paint) -> (String, El) {
         });
     let action_label = if running { tr("Disable") } else { tr("Enable") };
     let action = if running {
-        button(
+        row_button(
             p,
             "toggle-listening",
             action_label,
@@ -716,7 +682,7 @@ pub(super) fn listener_card(ui: &Ui, p: Paint) -> (String, El) {
             |ui: &mut Ui, _| ui.send(Request::Desktop(DesktopAction::StopListening)),
         )
     } else {
-        button(
+        row_button(
             p,
             "toggle-listening",
             action_label,
@@ -828,6 +794,18 @@ pub(super) fn desktop_commands(ui: &Ui, p: Paint) -> El {
             &["hex dictation toggle --raw"],
         ),
     ];
+    // Annotate's shortcut goes through the same portal, so it needs a command
+    // here too while the feature is on.
+    #[cfg(hex_capture)]
+    if ui.platform.scrawl.is_some() && ui.settings.capture.enabled {
+        rows.push(command_row(
+            p,
+            "annotate",
+            tr("Annotate"),
+            tr("Start and stop an annotation"),
+            &["hex annotate toggle"],
+        ));
+    }
     // GNOME without a shortcuts portal (GNOME 46 and older, #781): Hex writes
     // the commands into GNOME's own custom shortcuts.
     if on_gnome() {
@@ -848,7 +826,7 @@ fn gnome_shortcuts_row(ui: &Ui, p: Paint) -> El {
             "Adds dictation, paste last and Annotate to GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts. GNOME runs them on the key press, so dictation toggles.",
         )
     };
-    let action = button(
+    let action = row_button(
         p,
         "gnome-shortcuts-control",
         if on {
@@ -870,7 +848,13 @@ fn gnome_shortcuts_row(ui: &Ui, p: Paint) -> El {
     )
 }
 
-fn command_row(p: Paint, key: &str, title: &str, description: &str, commands: &[&str]) -> El {
+pub(super) fn command_row(
+    p: Paint,
+    key: &str,
+    title: &str,
+    description: &str,
+    commands: &[&str],
+) -> El {
     let lines = col()
         .key("commands")
         .gap(2.0)
@@ -897,7 +881,7 @@ pub(super) fn poll_input_sources(ui: &mut Ui, clock: f64) -> bool {
     }
     if ui.pane != super::Pane::General
         || !ui.live()
-        || !ui.window.as_ref().is_some_and(rune::AppHandle::is_visible)
+        || !ui.is_on_screen()
         || clock < ui.input_sources_listed_at + 2.0
     {
         return false;
@@ -927,7 +911,9 @@ pub(super) fn input_source_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
             let key = format!("input-source{index}");
             let model_key = format!("input-source-model{index}");
             let language_key = format!("input-source-language{index}");
-            super::speech_model::setting(
+            // No icon of its own: the name starts on the title rail, as the
+            // rows around it do.
+            super::controls::nested(super::speech_model::setting(
                 ui,
                 p,
                 super::speech_model::SpeechRow {
@@ -937,6 +923,7 @@ pub(super) fn input_source_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
                     title: &source.name,
                     description: None,
                     choice: mapped,
+                    empty_label: tr("Don't switch"),
                     model_menu: Menu::InputSourceModel(index),
                     language_menu: Menu::InputSourceLanguage(index),
                 },
@@ -958,7 +945,7 @@ pub(super) fn input_source_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
                     });
                 },
                 layer,
-            )
+            ))
         })
         .collect()
 }
@@ -972,7 +959,7 @@ pub(super) fn transcription_status(ui: &Ui, p: Paint) -> Option<(String, rune::C
     let Some(model) = transcription.preparing else {
         return super::model_import::selection_notice(ui).map(|notice| (notice, p.warning()));
     };
-    let name = transcription_models::definition(model).name;
+    let name = transcription_models::definition(model).name.to_string();
     let stage = match transcription.preparation_stage {
         Some(ModelPreparationStage::Verifying) => tr("Verifying model").to_string(),
         Some(ModelPreparationStage::Loading) => tr("Loading model").to_string(),
@@ -1006,7 +993,7 @@ pub(super) enum Prompt {
     Saving,
 }
 
-const RECORDER_HEIGHT: f32 = 28.0;
+pub(super) const RECORDER_HEIGHT: f32 = 28.0;
 /// Between the recorder's edge and a keycap at that edge.
 const RECORDER_CAP_INSET: f32 = 3.0;
 /// How far held keys that overflow the recorder fade out, and the room
@@ -1040,6 +1027,10 @@ pub(super) fn hotkey_key(target: ShortcutTarget) -> &'static str {
         #[cfg(all(hex_capture, target_os = "macos"))]
         ShortcutTarget::CaptureReplay => "capture-replay-hotkey",
         ShortcutTarget::SecondDictation => "second-dictation-hotkey",
+        ShortcutTarget::ModelSwitch => "model-switch-hotkey",
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::Translate => "translate-hotkey",
+        ShortcutTarget::Meeting => "meeting-hotkey",
         // Settings keeps at most four rows, so every one has its own key.
         #[cfg(target_os = "macos")]
         ShortcutTarget::ExtraDictation(index) => EXTRA_HOTKEY_KEYS
@@ -1049,7 +1040,17 @@ pub(super) fn hotkey_key(target: ShortcutTarget) -> &'static str {
         #[cfg(target_os = "macos")]
         ShortcutTarget::Screenshot => "screenshot-hotkey",
         #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotArea => "screenshot-area-hotkey",
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotWindow => "screenshot-window-hotkey",
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotScreen => "screenshot-screen-hotkey",
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotHistory => "screenshot-history-hotkey",
+        #[cfg(any(target_os = "macos", hex_capture))]
         ShortcutTarget::ScreenshotRecord => "screenshot-record-hotkey",
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotText => "screenshot-text-hotkey",
     }
 }
 
@@ -1090,7 +1091,19 @@ pub(super) fn face_label(face: Face) -> &'static str {
 
 /// One face of the recorder at its full height. Only the shown face
 /// (`live`) pulses.
-pub(super) fn recorder_face(p: Paint, face: Face, live: bool) -> El {
+pub(super) fn recorder_face(
+    p: Paint,
+    face: Face,
+    live: bool,
+    erasable: Option<ShortcutTarget>,
+) -> El {
+    // Labs › New settings window: keys in the other theme, as a saved
+    // shortcut's are.
+    let keys = if p.rows_v2 {
+        super::controls::key_paint(p)
+    } else {
+        p
+    };
     let label_style = p.k.ty.ui_medium.lh(16.0);
     let label = |key: &str, copy: &str, color| text(copy).key(key).font(label_style).color(color);
     let face_row = |key: &str| row().key(key).h(RECORDER_HEIGHT).gap(8.0).center_y();
@@ -1137,10 +1150,10 @@ pub(super) fn recorder_face(p: Paint, face: Face, live: bool) -> El {
                             .shrink()
                             .py(HELD_SHADOW_ROOM)
                             .pr(HELD_FADE)
-                            .clip_fade(0.0, 0.0, HELD_FADE, 0.0)
+                            .clip_fade_x_edges(0.0, HELD_FADE)
                             .child(row().key("keys").gap(KEY_GAP).children(
                                 held.iter().enumerate().map(|(index, cap)| {
-                                    keycap(p, index, cap, KeySize::Small, true)
+                                    keycap(keys, index, cap, KeySize::Small, true)
                                 }),
                             ))
                             .child(label("ellipsis", "…", p.muted()))
@@ -1155,11 +1168,22 @@ pub(super) fn recorder_face(p: Paint, face: Face, live: bool) -> El {
             if prompt == Prompt::Saving {
                 return face;
             }
-            face.child(spacer()).child(
-                keycap(p, 0, ESCAPE_KEYCAP, KeySize::Small, false)
-                    .key("escape")
-                    .label(tr("Esc to cancel")),
-            )
+            // A shortcut that can be off offers its ⌫ as a key to press,
+            // so no hint under the row's title has to say so.
+            let erase_key = erasable.map(|target| {
+                keycap(keys, 1, ERASE_KEYCAP, KeySize::Small, false)
+                    .key("erase")
+                    .role("button")
+                    .label(tr("Turn off shortcut"))
+                    .on_press(move |ui: &mut Ui| erase(ui, target))
+            });
+            face.child(spacer())
+                .children(erase_key.map(|key| key.mr(KEY_GAP)))
+                .child(
+                    keycap(keys, 0, ESCAPE_KEYCAP, KeySize::Small, false)
+                        .key("escape")
+                        .label(tr("Esc to cancel")),
+                )
         }
     }
 }
@@ -1169,6 +1193,13 @@ const ESCAPE_KEYCAP: &str = if cfg!(target_os = "macos") {
     "esc"
 } else {
     "Esc"
+};
+
+/// The Backspace key's legend, as the keyboard prints it.
+const ERASE_KEYCAP: &str = if cfg!(target_os = "macos") {
+    "⌫"
+} else {
+    "Backspace"
 };
 
 /// The keys held while recording, each with its side, so an extra key or
@@ -1261,7 +1292,7 @@ mod special_keys_tests {
     }
 }
 
-/// Issue 1050: the ISO section key alone needs Labs › Section key alone on
+/// Issue 1050: the ISO section key alone needs Labs › § key alone on
 /// Linux and macOS; with a modifier it records as before. Linux's recorder
 /// checks the lab itself; macOS's recorder records the chord and `validate`
 /// refuses it here, before saving.
@@ -1326,6 +1357,123 @@ mod section_key_tests {
     }
 }
 
+/// Issue 181: any shortcut on the microphone (dictation) key needs Labs ›
+/// Microphone key alone on macOS, with or without a modifier. macOS's
+/// recorder records the chord and `validate` refuses it here, before saving,
+/// with the same "Unsupported key" the key gave before. Dictation, Cancel,
+/// and Screenshots all go through this check.
+#[cfg(all(test, target_os = "macos"))]
+#[path = "settings_microphone_key_tests.rs"]
+mod microphone_key_tests;
+
+/// Plain ⌫ while recording turns an optional shortcut off; a required one
+/// ignores it, and ⌫ with a modifier records like any key.
+#[cfg(test)]
+mod erase_tests {
+    use super::*;
+    use crate::app_settings::ModifierSide;
+
+    fn erase(modifiers: HotkeyModifiers) -> HotkeyBinding {
+        let key = if cfg!(target_os = "macos") {
+            HotkeyKey {
+                code: 51,
+                label: "Delete".into(),
+            }
+        } else {
+            HotkeyKey::named("backspace")
+        };
+        HotkeyBinding {
+            modifiers,
+            key: Some(key),
+        }
+    }
+
+    fn recording(target: ShortcutTarget) -> Ui {
+        let mut ui = super::super::scenes::mac_fixture();
+        ui.settings.paste_last_hotkey = Some(HotkeyBinding::paste_last_default());
+        begin_capture(&mut ui, target);
+        ui
+    }
+
+    #[test]
+    fn plain_erase_turns_an_optional_shortcut_off() {
+        let mut ui = recording(ShortcutTarget::PasteLast);
+        record(
+            &mut ui,
+            ShortcutTarget::PasteLast,
+            Ok(erase(HotkeyModifiers::default())),
+        );
+        assert_eq!(ui.settings.paste_last_hotkey, None);
+        assert!(matches!(ui.capture, Capture::Saved { .. }));
+    }
+
+    #[test]
+    fn a_required_shortcut_ignores_plain_erase() {
+        let mut ui = recording(ShortcutTarget::Dictation);
+        let dictation = ui.settings.dictation_hotkey.clone();
+        record(
+            &mut ui,
+            ShortcutTarget::Dictation,
+            Ok(erase(HotkeyModifiers::default())),
+        );
+        assert_eq!(ui.settings.dictation_hotkey, dictation);
+        assert!(matches!(
+            ui.capture,
+            Capture::Listening {
+                message: Some(_),
+                ..
+            }
+        ));
+        assert!(!can_turn_off(ShortcutTarget::Dictation));
+        assert!(!can_turn_off(ShortcutTarget::Cancel));
+    }
+
+    #[test]
+    fn erase_with_a_modifier_records() {
+        let mut ui = recording(ShortcutTarget::PasteLast);
+        let chord = erase(HotkeyModifiers {
+            control: Some(ModifierSide::Either),
+            ..HotkeyModifiers::default()
+        });
+        assert!(!chord.is_bare_erase());
+        record(&mut ui, ShortcutTarget::PasteLast, Ok(chord.clone()));
+        assert_eq!(ui.settings.paste_last_hotkey, Some(chord));
+    }
+
+    #[test]
+    fn meeting_shortcut_requires_a_key_saves_and_clears_on_plain_erase() {
+        let mut ui = recording(ShortcutTarget::Meeting);
+        ui.settings.labs.meeting_shortcut = true;
+        record(
+            &mut ui,
+            ShortcutTarget::Meeting,
+            Ok(HotkeyBinding {
+                modifiers: HotkeyModifiers::control_option(),
+                key: None,
+            }),
+        );
+        assert_eq!(ui.settings.meetings.hotkey, None);
+
+        let chord = HotkeyBinding {
+            modifiers: HotkeyModifiers::control_option(),
+            key: Some(crate::app_settings::HotkeyKey {
+                code: 46,
+                label: "f12".into(),
+            }),
+        };
+        record(&mut ui, ShortcutTarget::Meeting, Ok(chord.clone()));
+        assert_eq!(ui.settings.meetings.hotkey, Some(chord));
+
+        begin_capture(&mut ui, ShortcutTarget::Meeting);
+        record(
+            &mut ui,
+            ShortcutTarget::Meeting,
+            Ok(erase(HotkeyModifiers::default())),
+        );
+        assert_eq!(ui.settings.meetings.hotkey, None);
+    }
+}
+
 #[cfg(test)]
 mod gnome_keys_tests {
     use super::grants::gnome_keeps;
@@ -1339,5 +1487,39 @@ mod gnome_keys_tests {
         assert!(!gnome_keeps("Ctrl+Alt+Space"));
         assert!(!gnome_keeps("F9"));
         assert!(!gnome_keeps("Super+D"));
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_special_keys_tests {
+    use super::*;
+
+    #[test]
+    fn recorder_accepts_caps_lock_without_the_special_keys_lab() {
+        let mut settings = AppSettings::default();
+        assert!(!settings.labs.standalone_special_keys);
+        for name in ["capslock", "insert", "home", "end", "pageup", "pagedown"] {
+            let binding = HotkeyBinding {
+                modifiers: Default::default(),
+                key: Some(HotkeyKey::named(name)),
+            };
+            let expected = if name == "capslock" {
+                Ok(())
+            } else {
+                Err(tr("Add a modifier"))
+            };
+            assert_eq!(
+                validate(&settings, ShortcutTarget::Dictation, &binding),
+                expected,
+                "{name}"
+            );
+            settings.labs.standalone_special_keys = true;
+            assert_eq!(
+                validate(&settings, ShortcutTarget::Dictation, &binding),
+                Ok(()),
+                "{name}"
+            );
+            settings.labs.standalone_special_keys = false;
+        }
     }
 }

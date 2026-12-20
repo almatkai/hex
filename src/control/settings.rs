@@ -7,16 +7,20 @@ use serde_json::Value;
 
 use super::ControlError;
 use crate::app_settings::{
-    AppSettings, CALENDAR_LEAD_MINUTES, HotkeyBinding, HotkeyKey, HotkeySlot,
-    MAX_EXTRA_DICTATION_SHORTCUTS,
+    AppSettings, HotkeyBinding, HotkeyKey, HotkeySlot, MAX_EXTRA_DICTATION_SHORTCUTS,
 };
 
+mod access;
+#[cfg(test)]
+mod choice_tests;
 mod hotkeys;
+mod outputs;
 mod registry;
+mod tones;
 
 use hotkeys::check_shortcut;
 pub use hotkeys::{format_hotkey, parse_hotkey};
-use registry::{CAPTURE_KEYS, KEYS, Key, Kind, NUMERIC_CHOICES, RETIRED, needs};
+use registry::{CAPTURE_KEYS, KEYS, Key, Kind, RETIRED, SCREENSHOT_KEYS};
 
 /// One setting as `hex settings get` reports it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -29,7 +33,7 @@ pub struct SettingValue {
     pub choices: Vec<String>,
     pub writable: bool,
     pub about: String,
-    /// False where this OS's Hex lacks what the setting needs ([`needs`]):
+    /// False where this OS or build lacks what the setting needs:
     /// it is kept, but does nothing here and `set` refuses it.
     #[serde(default = "available")]
     pub available: bool,
@@ -45,46 +49,13 @@ pub fn unavailable(name: &str) -> Option<ControlError> {
 }
 
 fn unavailable_under(name: &str, policy: crate::policy::Policy) -> Option<ControlError> {
-    if let Some(lock) = policy.setting_lock(name) {
-        return Some(managed(name, lock));
-    }
-    if let Some(feature) = crate::labs::Feature::for_settings_key(name)
-        && !feature.shipped()
-    {
-        return Some(ControlError::new(
-            "unsupported",
-            format!("`{name}` belongs to a Labs feature that only dev builds have"),
-        ));
-    }
-    // A `labs.` key is only its feature's switch, so off its OS it does nothing.
-    if let Some(feature) = crate::labs::Feature::for_settings_key(name)
-        && (name.starts_with("labs.") || name == "capture.replay_hotkey")
-        && !feature.on_this_os()
-    {
-        return Some(ControlError::new(
-            "unsupported",
-            format!("`{name}` belongs to a Labs feature this OS doesn't have"),
-        ));
-    }
-    if name.starts_with("screenshots.") && !cfg!(target_os = "macos") {
-        return Some(ControlError::new(
-            "unsupported",
-            format!("`{name}` belongs to Labs › Screenshots, which only macOS has"),
-        ));
-    }
-    if name == "extra_dictation_hotkeys" && !cfg!(target_os = "macos") {
-        return Some(ControlError::new(
-            "unsupported",
-            format!("`{name}` belongs to Labs › More dictation shortcuts, which only macOS has"),
-        ));
-    }
-    let capability = needs(name).filter(|capability| !crate::rune_ui::capability(capability))?;
-    Some(ControlError::new(
-        "unsupported",
-        format!(
-            "`{name}` does nothing on this OS: it needs {capability}, which Hex has only elsewhere"
-        ),
-    ))
+    let environment = access::Environment {
+        policy,
+        ..access::Environment::current()
+    };
+    keys()
+        .find(|key| key.key == name)
+        .and_then(|key| access::check_write(key, &environment).err())
 }
 
 fn managed(name: &str, lock: crate::policy::Lock) -> ControlError {
@@ -96,7 +67,7 @@ fn managed(name: &str, lock: crate::policy::Lock) -> ControlError {
 
 /// Every key, in registry order.
 fn keys() -> impl Iterator<Item = &'static Key> {
-    KEYS.iter().chain(CAPTURE_KEYS)
+    KEYS.iter().chain(CAPTURE_KEYS).chain(SCREENSHOT_KEYS)
 }
 
 /// Settings `hex settings` never shows: Hex's own bookkeeping.
@@ -117,7 +88,6 @@ pub struct ShortcutRules {
 /// Something the host does beyond saving `settings.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
-    HistoryRetention(crate::history::HistoryRetention),
     DockIcon,
     /// Check the newly chosen channel now rather than within the hour.
     CheckForUpdates,
@@ -186,6 +156,54 @@ pub fn get(settings: &AppSettings, name: &str) -> Result<Vec<SettingValue>, Cont
 }
 
 fn unknown(name: &str) -> ControlError {
+    if name == "labs.settings_search" {
+        return ControlError::new(
+            "unknown-setting",
+            "Settings search no longer needs a lab. Use Cmd+K (Ctrl+K off macOS) in the Hex window.",
+        );
+    }
+    if name == "labs.transcript_edits" {
+        return ControlError::new(
+            "unknown-setting",
+            "Select lines on finished meeting transcripts no longer needs a lab.",
+        );
+    }
+    if name == "labs.meeting_import" {
+        return ControlError::new(
+            "unknown-setting",
+            "Import audio… in Meetings on macOS no longer needs a lab.",
+        );
+    }
+    if name == "labs.failure_notices" {
+        return ControlError::new(
+            "unknown-setting",
+            "Failure notices are always on now: a failed dictation says why beside the HUD.",
+        );
+    }
+    if name == "labs.confirm_long_cancels" {
+        return ControlError::new(
+            "unknown-setting",
+            "Confirm long cancels is always on now: after 5 seconds, cancelling a dictation takes two presses.",
+        );
+    }
+    if name == "labs.meeting_indicator_display" {
+        return ControlError::new(
+            "unknown-setting",
+            "Indicator on any display no longer needs a lab: a meeting capsule can be thrown to any display on macOS and Windows.",
+        );
+    }
+    if name == "labs.calendar_bulk_select" {
+        return ControlError::new(
+            "unknown-setting",
+            "Select all no longer needs a lab: it is in the Calendars menu in Meetings settings on macOS.",
+        );
+    }
+    if name == "labs.paste_last_picker" {
+        return ControlError::new(
+            "unknown-setting",
+            "The Paste Last picker is always on now on macOS: tap Paste Last for the newest item, or hold it to pick another.",
+        );
+    }
     if let Some((_, replacement)) = RETIRED.iter().find(|(retired, _)| *retired == name) {
         return ControlError::new(
             "unknown-setting",
@@ -208,6 +226,11 @@ fn unknown(name: &str) -> ControlError {
 }
 
 fn value_of(key: &Key, json: &Value) -> SettingValue {
+    describe(key, json, &access::Environment::current())
+}
+
+fn describe(key: &Key, json: &Value, environment: &access::Environment<'_>) -> SettingValue {
+    let access = access::setting_access(key, environment);
     let raw = json
         .pointer(&pointer(key.key))
         .cloned()
@@ -217,7 +240,7 @@ fn value_of(key: &Key, json: &Value) -> SettingValue {
             Ok(Some(binding)) => Value::String(format_hotkey(&binding)),
             _ => Value::Null,
         },
-        Kind::Choice(_) if NUMERIC_CHOICES.contains(&key.key) => Value::String(raw.to_string()),
+        Kind::NumberChoice(_) => Value::String(raw.to_string()),
         _ => raw,
     };
     SettingValue {
@@ -225,20 +248,23 @@ fn value_of(key: &Key, json: &Value) -> SettingValue {
         value,
         kind: key.kind.name().into(),
         choices: match key.kind {
-            Kind::Choice(choices) => choices.iter().map(|&choice| choice.into()).collect(),
+            Kind::Choice(choices) | Kind::NumberChoice(choices) => {
+                choices.iter().map(|&choice| choice.into()).collect()
+            }
             _ => Vec::new(),
         },
-        writable: key.read_only.is_none()
-            && crate::policy::Policy::current()
-                .setting_lock(key.key)
-                .is_none(),
+        writable: access.writable,
         about: key.about.into(),
-        available: needs(key.key).is_none_or(crate::rune_ui::capability),
+        available: access.supported,
     }
 }
 
 fn pointer(key: &str) -> String {
-    format!("/{}", key.replace('.', "/"))
+    match key {
+        "capture.routing.agent_host" => "/capture/routing/agentHost".into(),
+        "capture.routing.agent_opencode" => "/capture/routing/agentOpencode".into(),
+        _ => format!("/{}", key.replace('.', "/")),
+    }
 }
 
 /// Validates `raw` for `name` against `settings` and returns the settings
@@ -270,6 +296,15 @@ pub fn apply(
         ));
     }
     let value = parse(key, raw, shortcuts)?;
+    if let Some(patch) = tones::TonePatch::single(name, &value) {
+        let mut candidate = settings.clone();
+        patch.resolve(settings)?.apply(&mut candidate);
+        return Ok(Change {
+            settings: candidate,
+            effects: Vec::new(),
+            message: format!("Set {name}"),
+        });
+    }
     let mut json = serde_json::to_value(settings)
         .map_err(|error| ControlError::new("internal", error.to_string()))?;
     // An unset optional setting is left out of the file, so give it a slot.
@@ -283,7 +318,15 @@ pub fn apply(
     let slot = json
         .pointer_mut(&path)
         .ok_or_else(|| ControlError::new("internal", format!("`{name}` is missing")))?;
+    let lab = value
+        .as_str()
+        .and_then(|choice| registry::choice_lab(key.key, choice));
     *slot = value;
+    if let Some(lab) = lab
+        && json.pointer(&pointer(lab)) != Some(&Value::Bool(true))
+    {
+        return Err(invalid(name, &format!("Turn on {lab} first")));
+    }
     let mut candidate: AppSettings =
         serde_json::from_value(json).map_err(|error| invalid(name, &format!("{error}")))?;
     let mut effects = Vec::new();
@@ -299,25 +342,11 @@ pub fn apply(
             ));
         }
         "meetings.summaries"
-            if candidate.meetings.summaries
-                == crate::app_settings::MeetingSummaries::Antigravity
-                && !candidate.labs.antigravity_summaries =>
-        {
-            return Err(invalid(name, "Turn on labs.antigravity_summaries first"));
-        }
-        "meetings.summaries"
             if candidate.meetings.summaries == crate::app_settings::MeetingSummaries::OpenCode
                 && crate::policy::Policy::current()
                     .locks(crate::policy::Lock::OpenCodeProcessing) =>
         {
             return Err(managed(name, crate::policy::Lock::OpenCodeProcessing));
-        }
-        "sound_effect_volume" => {
-            let volume = candidate.sound_effect_volume;
-            candidate.sound_effects = volume > 0.0;
-            if volume <= 0.0 {
-                candidate.sound_effect_volume = settings.sound_effect_volume;
-            }
         }
         "double_tap_lock" if !candidate.double_tap_lock => candidate.double_tap_only = false,
         "double_tap_only" if candidate.double_tap_only => {
@@ -326,7 +355,7 @@ pub fn apply(
                     && !candidate.double_tap_modifiers_allowed())
             {
                 let modifier_only = if cfg!(target_os = "macos") {
-                    ", or with Labs › Double-tap on a lone modifier on, a shortcut without a key"
+                    ", or with Labs › Double-tap Option, Command, or Globe on, a shortcut without a key"
                 } else {
                     ""
                 };
@@ -339,40 +368,11 @@ pub fn apply(
                 ));
             }
         }
-        "labs.double_tap_modifiers" => candidate.normalize_double_tap_settings(),
-        "dictation_hotkey"
-        | "paste_last_hotkey"
-        | "raw_dictation_hotkey"
-        | "typed_text_hotkey"
-        | "second_dictation_hotkey"
-        | "terminal_paste_hotkey"
-        | "cancel_hotkey"
-        | "screenshots.hotkey"
-        | "screenshots.record_hotkey"
-        | "capture.hotkey"
-        | "capture.replay_hotkey" => {
+        _ if matches!(key.kind, Kind::Shortcut(_)) => {
             let Kind::Shortcut(slot) = key.kind else {
                 unreachable!("shortcut keys have the shortcut kind");
             };
-            let binding = match slot {
-                HotkeySlot::Dictation => Some(&candidate.dictation_hotkey),
-                HotkeySlot::PasteLast => candidate.paste_last_hotkey.as_ref(),
-                HotkeySlot::RawDictation => candidate.raw_dictation_hotkey.as_ref(),
-                HotkeySlot::TypedText => candidate.typed_text_hotkey.as_ref(),
-                HotkeySlot::SecondDictation => candidate.second_dictation_hotkey.as_ref(),
-                // Each row of `extra_dictation_hotkeys` is validated from
-                // its own JSON list, not a shortcut key.
-                HotkeySlot::ExtraDictation(_) => None,
-                HotkeySlot::TerminalPaste => candidate.terminal_paste_hotkey.as_ref(),
-                HotkeySlot::Cancel => Some(&candidate.cancel_hotkey),
-                HotkeySlot::Screenshot => Some(&candidate.screenshots.hotkey),
-                HotkeySlot::ScreenshotRecord => candidate.screenshots.record_hotkey.as_ref(),
-                #[cfg(hex_capture)]
-                HotkeySlot::Capture => Some(&candidate.capture.hotkey),
-                #[cfg(hex_capture)]
-                HotkeySlot::CaptureReplay => candidate.capture.replay_hotkey.as_ref(),
-            };
-            if let Some(binding) = binding {
+            if let Some(binding) = slot.get(&candidate) {
                 check_shortcut(settings, &candidate, name, slot, binding, shortcuts)?;
             }
             if candidate.dictation_hotkey.key.is_none() && !candidate.double_tap_modifiers_allowed()
@@ -400,7 +400,7 @@ pub fn apply(
                 }
             }
             // A row can't be double-tap only without a key, or with Labs ›
-            // Double-tap on a lone modifier, without a key but modifiers.
+            // Double-tap Option, Command, or Globe, without a key but modifiers.
             let modifiers_allowed = candidate.double_tap_modifiers_allowed();
             for row in &mut candidate.extra_dictation_hotkeys {
                 row.mode = row
@@ -410,6 +410,13 @@ pub fn apply(
         }
         "keyboard_model_switching.mappings" => {
             for choice in candidate.keyboard_model_switching.mappings.values() {
+                choice
+                    .validate()
+                    .map_err(|error| invalid(name, &error.to_string()))?;
+            }
+        }
+        "model_switch_other" => {
+            if let Some(choice) = &candidate.model_switch_other {
                 choice
                     .validate()
                     .map_err(|error| invalid(name, &error.to_string()))?;
@@ -447,12 +454,10 @@ pub fn apply(
         {
             return Err(ControlError::new(
                 "shortcut-in-use",
-                "The screenshot shortcut is already in use; set screenshots.hotkey to another \
+                "The capture toolbar shortcut is already in use; set screenshots.hotkey to another \
                  shortcut first",
             ));
         }
-        "labs.standalone_special_keys" => candidate.repair_special_keys(),
-        "labs.section_key_alone" => candidate.repair_section_key(),
         "labs.parakeet_ultra" if !candidate.labs.parakeet_ultra => {
             if let Some(why) = crate::labs::Feature::ParakeetUltra.off_refusal(settings) {
                 return Err(invalid(name, why));
@@ -463,10 +468,17 @@ pub fn apply(
                 return Err(invalid(name, why));
             }
         }
-        "history_retention" => effects.push(Effect::HistoryRetention(candidate.history_retention)),
+        _ if name.starts_with("screenshots.") => {
+            outputs::check(name, &candidate.screenshots)?;
+        }
         "show_dock_icon" => effects.push(Effect::DockIcon),
         "updates.channel" => effects.push(Effect::CheckForUpdates),
         _ => {}
+    }
+    if let Some(feature) = crate::labs::Feature::for_settings_key(key.key)
+        && feature.settings_key() == key.key
+    {
+        feature.apply_side_effects(&mut candidate);
     }
     Ok(Change {
         settings: candidate,
@@ -488,24 +500,32 @@ pub fn apply_all(
     shortcuts: &ShortcutRules,
 ) -> Result<Change, ControlError> {
     let mut candidate = settings.clone();
+    tones::TonePatch::parse(values, shortcuts)?
+        .resolve(settings)?
+        .apply(&mut candidate);
     let model = values.get("transcription.model");
     let language = values.get("transcription.language");
-    if model.is_some() || language.is_some() {
-        let text = |name: &str, value: Option<&Value>| match value {
-            None => Ok(None),
-            Some(Value::String(text)) => Ok(Some(text.clone())),
-            Some(_) => Err(invalid(name, "expected text")),
-        };
-        let model = text("transcription.model", model)?
-            .unwrap_or_else(|| candidate.transcription.model.as_str().to_owned());
-        let language = text("transcription.language", language)?;
-        candidate.transcription = super::model_selection(&candidate, &model, language.as_deref())?;
-    }
     let mut pending = Vec::new();
+    if model.is_some() || language.is_some() {
+        for (name, value) in [
+            ("transcription.model", model),
+            ("transcription.language", language),
+        ] {
+            if value.is_some_and(|value| !value.is_string()) {
+                return Err(invalid(name, "expected text"));
+            }
+        }
+        // Chosen first, and again after the rest if a lab it needs turns on
+        // in this payload (Parakeet Ultra, Smaller model files).
+        pending.push((MODEL_SELECTION, String::new()));
+    }
     for (name, value) in values {
         if matches!(
             name.as_str(),
-            "transcription.model" | "transcription.language"
+            "transcription.model"
+                | "transcription.language"
+                | "sound_effects"
+                | "sound_effect_volume"
         ) {
             continue;
         }
@@ -536,7 +556,12 @@ pub fn apply_all(
         let mut failed = Vec::new();
         let mut first_error = None;
         for (name, raw) in pending.drain(..) {
-            match apply(&candidate, name, &raw, shortcuts) {
+            let applied = if name == MODEL_SELECTION {
+                select_model(&candidate, model, language)
+            } else {
+                apply(&candidate, name, &raw, shortcuts)
+            };
+            match applied {
                 Ok(change) => {
                     candidate = change.settings;
                     effects.extend(change.effects);
@@ -558,6 +583,30 @@ pub fn apply_all(
         settings: candidate,
         effects,
         message: format!("Applied {} settings", values.len()),
+    })
+}
+
+/// `apply_all`'s pending entry for `transcription.model` and
+/// `transcription.language`, which select a model together.
+const MODEL_SELECTION: &str = "transcription.model";
+
+/// `candidate` with the model and language `apply_all` was given selected,
+/// against the Labs `candidate` turns on.
+fn select_model(
+    candidate: &AppSettings,
+    model: Option<&Value>,
+    language: Option<&Value>,
+) -> Result<Change, ControlError> {
+    let model = model
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| candidate.transcription.model.as_str());
+    let language = language.and_then(Value::as_str);
+    let mut settings = candidate.clone();
+    settings.transcription = super::model_selection_in(candidate, model, language)?;
+    Ok(Change {
+        settings,
+        effects: Vec::new(),
+        message: String::new(),
     })
 }
 
@@ -587,7 +636,9 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
     if key.optional && matches!(trimmed.to_ascii_lowercase().as_str(), "none" | "null" | "") {
         return Ok(Value::Null);
     }
-    if name == "microphone" && trimmed.eq_ignore_ascii_case("system-default") {
+    if matches!(name, "microphone" | "labs.backup_microphone_device")
+        && trimmed.eq_ignore_ascii_case("system-default")
+    {
         return Ok(Value::Null);
     }
     match key.kind {
@@ -614,23 +665,35 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
                     &format!("expected a whole number from {min} to {max}"),
                 )
             }),
-        Kind::Choice(choices) => {
+        Kind::Choice(choices) | Kind::NumberChoice(choices) => {
             let normalized = trimmed.to_ascii_lowercase().replace('-', "_");
             let choice = choices
                 .iter()
                 .find(|choice| choice.to_ascii_lowercase().replace('-', "_") == normalized)
                 .ok_or_else(|| invalid(name, &format!("expected one of {}", choices.join(", "))))?;
-            Ok(if name == "meetings.calendar.lead_minutes" {
-                let minutes: u8 = choice.parse().expect("lead choices are numbers");
-                debug_assert!(CALENDAR_LEAD_MINUTES.contains(&minutes));
-                Value::from(minutes)
-            } else if name == "labs.unload_idle_minutes" {
-                let minutes: u32 = choice.parse().expect("idle choices are numbers");
-                debug_assert!(crate::app_settings::UNLOAD_IDLE_MINUTES.contains(&minutes));
-                Value::from(minutes)
-            } else {
-                Value::String((*choice).into())
+            Ok(match key.kind {
+                Kind::NumberChoice(_) => {
+                    Value::from(choice.parse::<u32>().expect("number choices are numbers"))
+                }
+                _ => Value::String((*choice).into()),
             })
+        }
+        #[cfg(hex_capture)]
+        Kind::Text
+            if matches!(
+                name,
+                "capture.routing.agent_host" | "capture.routing.agent_opencode"
+            ) =>
+        {
+            if trimmed.starts_with('-') || !scrawl_capture::config::safe_word(trimmed) {
+                let what = if name == "capture.routing.agent_host" {
+                    "expected an SSH host name or user@host"
+                } else {
+                    "expected a command name or path"
+                };
+                return Err(invalid(name, what));
+            }
+            Ok(Value::String(trimmed.into()))
         }
         Kind::Text => Ok(Value::String(raw.into())),
         Kind::Path => {
@@ -644,6 +707,22 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
                 return Err(invalid(name, "expected an absolute path"));
             }
             Ok(Value::String(path.to_string_lossy().into_owned()))
+        }
+        Kind::Json if name == "labs.auto_languages" => {
+            crate::transcription::auto_languages::parse_list(trimmed)
+                .map(Value::from)
+                .map_err(|why| invalid(name, &why))
+        }
+        Kind::Json if name == "labs.meeting_radar_terms" => {
+            let terms = if trimmed.starts_with('[') {
+                let parsed: Vec<String> = serde_json::from_str(trimmed)
+                    .map_err(|error| invalid(name, &error.to_string()))?;
+                crate::meeting::radar::normalize_terms(&parsed)
+            } else {
+                crate::meeting::radar::parse_terms_input(trimmed)
+            };
+            serde_json::to_value(terms)
+                .map_err(|error| ControlError::new("internal", error.to_string()))
         }
         Kind::Json => serde_json::from_str(raw).map_err(|error| invalid(name, &error.to_string())),
         Kind::Shortcut(_) => {
@@ -800,17 +879,24 @@ mod tests {
         } else {
             assert_eq!(refused, Some("unsupported"));
         }
+        // Stop every call recording ships on all three OSes.
+        assert!(
+            unavailable_under(
+                "labs.stop_any_call_recording",
+                crate::policy::Policy::default()
+            )
+            .is_none(),
+            "the lab is refused on this OS"
+        );
     }
 
     /// A saved record shortcut and Annotate's shortcut can't share a chord
-    /// with either off. The reported sequence: Annotate off with the Lab on
-    /// and a record shortcut saved. Setting Annotate's shortcut to the
-    /// record chord is refused, and so is setting the record shortcut to
-    /// Annotate's chord. The old code allowed both, and Annotate then won
-    /// the key at runtime, recording the whole screen.
+    /// while Screen recording could run, even with Annotate off. Setting
+    /// Annotate's shortcut to the record chord is refused, and so is setting
+    /// the record shortcut to Annotate's chord.
     #[cfg(target_os = "macos")]
     #[test]
-    fn the_screenshot_lab_and_annotate_never_share_a_shortcut() {
+    fn the_screen_recording_lab_and_annotate_never_share_a_shortcut() {
         let chord = |code: u16, label: &str, modifiers: crate::app_settings::HotkeyModifiers| {
             HotkeyBinding {
                 modifiers,
@@ -827,7 +913,7 @@ mod tests {
             },
             ..AppSettings::default()
         };
-        settings.labs.screenshots = true;
+        settings.labs.screen_recording = true;
         settings.capture.hotkey = chord(
             u16::from(b's'),
             "S",
@@ -868,6 +954,213 @@ mod tests {
         assert_eq!(error.code, "shortcut-in-use");
     }
 
+    #[test]
+    #[cfg(hex_capture)]
+    fn screen_recording_shortcut_validation_and_capture_off_independence() {
+        let mut settings = AppSettings::default();
+        settings.capture.enabled = false;
+        settings.labs.screenshots = false;
+        settings.labs.screen_recording = true;
+        settings.screenshots.record_hotkey = None;
+
+        let change = apply(
+            &settings,
+            "screenshots.record_hotkey",
+            "control+shift+r",
+            &rules(),
+        )
+        .unwrap();
+        let record = change.settings.screenshots.record_hotkey.clone().unwrap();
+        assert_eq!(
+            change.settings.active_screenshot_record_hotkey(),
+            Some(&record)
+        );
+
+        // While Screen recording is on, Annotate cannot take the record chord.
+        let error = apply(
+            &change.settings,
+            "capture.hotkey",
+            &format_hotkey(&record),
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "shortcut-in-use");
+
+        // A record chord on Annotate's saved shortcut is allowed off macOS
+        // while Annotate is off, and is refused once Annotate is on.
+        let annotate_chord = HotkeyBinding {
+            modifiers: crate::app_settings::HotkeyModifiers {
+                option: Some(ModifierSide::Either),
+                shift: Some(ModifierSide::Either),
+                ..Default::default()
+            },
+            key: Some(HotkeyKey {
+                code: u16::from(b's'),
+                label: "S".into(),
+            }),
+        };
+        let mut annotate_off = settings.clone();
+        annotate_off.capture.hotkey = annotate_chord.clone();
+        annotate_off.screenshots.record_hotkey = Some(annotate_chord.clone());
+        if cfg!(target_os = "macos") {
+            let error = apply(
+                &annotate_off,
+                "screenshots.record_hotkey",
+                &format_hotkey(&annotate_chord),
+                &rules(),
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "shortcut-in-use");
+        } else {
+            assert_eq!(
+                annotate_off.active_screenshot_record_hotkey(),
+                Some(&annotate_chord)
+            );
+            let mut annotate_on = annotate_off.clone();
+            annotate_on.capture.enabled = true;
+            let error = apply(
+                &annotate_on,
+                "screenshots.record_hotkey",
+                &format_hotkey(&annotate_chord),
+                &rules(),
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "shortcut-in-use");
+            assert_eq!(annotate_on.active_screenshot_record_hotkey(), None);
+        }
+
+        // With the Lab off, a saved record shortcut holds no key.
+        let mut off = change.settings;
+        off.labs.screen_recording = false;
+        assert!(!off.hotkey_in_use(HotkeySlot::Dictation, &record));
+        assert!(off.active_screenshot_record_hotkey().is_none());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn portable_recording_rejects_turning_save_off_and_keeps_the_lab_fixable() {
+        let settings = AppSettings::default();
+        let error = unavailable("screenshots.record_quick_access").expect("macOS only");
+        assert_eq!(error.code, "unsupported");
+
+        // Save off is refused even with Copy file and Quick access enabled.
+        let mut other_outputs = settings.clone();
+        other_outputs.screenshots.record_copy_file = true;
+        other_outputs.screenshots.record_quick_access = true;
+        let error = apply(
+            &other_outputs,
+            "screenshots.record_save_file",
+            "off",
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid-value");
+        assert!(
+            error.message.contains("needs Save file on"),
+            "{}",
+            error.message
+        );
+
+        // An imported save-off preference leaves the Lab visible and the
+        // shortcut inactive until Save is turned on to fix it.
+        let mut imported = settings;
+        imported.screenshots.record_save_file = false;
+        imported.labs.screenshots = false;
+        imported.labs.screen_recording = true;
+        imported.screenshots.record_hotkey =
+            Some(crate::app_settings::HotkeyBinding::screenshot_record_default());
+        assert!(imported.screen_recording_on());
+        assert!(imported.active_screenshot_record_hotkey().is_none());
+        let fixed = apply(&imported, "screenshots.record_save_file", "on", &rules()).unwrap();
+        assert!(fixed.settings.screenshots.record_save_file);
+        assert!(fixed.settings.active_screenshot_record_hotkey().is_some());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn portable_recording_microphone_accepts_none_or_default_and_rejects_devices() {
+        let settings = AppSettings::default();
+        for (raw, expected) in [
+            ("none", crate::app_settings::RECORD_MICROPHONE_NONE),
+            ("default", crate::app_settings::RECORD_MICROPHONE_DEFAULT),
+        ] {
+            let change = apply(&settings, "screenshots.record_microphone", raw, &rules()).unwrap();
+            assert_eq!(change.settings.screenshots.record_microphone, expected);
+        }
+        let error = apply(
+            &settings,
+            "screenshots.record_microphone",
+            "USB Microphone",
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid-value");
+        assert!(
+            error.message.contains("dictation microphone or none"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn area_hotkey_conflicts_with_active_shortcuts_and_clears_with_none() {
+        let mut settings = AppSettings::default();
+        settings.labs.screenshots = true;
+
+        let error = apply(
+            &settings,
+            "screenshots.area_hotkey",
+            &format_hotkey(&settings.dictation_hotkey),
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "shortcut-in-use");
+
+        let change = apply(
+            &settings,
+            "screenshots.area_hotkey",
+            "command+shift+0",
+            &rules(),
+        )
+        .unwrap();
+        assert!(change.settings.screenshots.area_hotkey.is_some());
+        let error = apply(
+            &change.settings,
+            "screenshots.window_hotkey",
+            "command+shift+0",
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "shortcut-in-use");
+
+        let cleared = apply(
+            &change.settings,
+            "screenshots.area_hotkey",
+            "none",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(cleared.settings.screenshots.area_hotkey, None);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn dev_capture_default_collision_blocks_enabling_the_lab_until_free() {
+        if !crate::dev_build::is_dev_build() {
+            return;
+        }
+        let mut settings = AppSettings::default();
+        settings.labs.screenshots = false;
+        // A saved shortcut already owns the dev toolbar default chord.
+        settings.raw_dictation_hotkey = Some(settings.screenshots.hotkey.clone());
+        let error = apply(&settings, "labs.screenshots", "on", &rules()).unwrap_err();
+        assert_eq!(error.code, "shortcut-in-use");
+        settings.raw_dictation_hotkey = None;
+        let change = apply(&settings, "labs.screenshots", "on", &rules()).unwrap();
+        assert!(change.settings.labs.screenshots);
+    }
+
     fn rules() -> ShortcutRules {
         ShortcutRules {
             key_named: |name| match name.to_ascii_lowercase().as_str() {
@@ -882,6 +1175,10 @@ mod tests {
                 "left" => Ok(HotkeyKey {
                     code: 123,
                     label: "Left".into(),
+                }),
+                "microphone" => Ok(HotkeyKey {
+                    code: 176,
+                    label: "Mic".into(),
                 }),
                 "menu" => Ok(HotkeyKey {
                     code: 0,
@@ -929,6 +1226,7 @@ mod tests {
                 retention: Some(crate::app_settings::MeetingRetention::Day),
                 audio_retention: Some(crate::app_settings::MeetingRetention::Day),
                 opencode_model: Some("anthropic/claude-haiku".into()),
+                recording_indicator_display: Some(r"\\.\DISPLAY2".into()),
                 ..Default::default()
             },
             ..Default::default()
@@ -960,6 +1258,87 @@ mod tests {
         assert_eq!(names.len(), keys().count(), "a key is listed twice");
     }
 
+    /// Fails when a Labs feature's `settings_key()` is missing from `keys()`,
+    /// is not a boolean key, or points to a different `AppSettings` field than
+    /// `Feature::on` / `Feature::set`.
+    #[test]
+    fn every_labs_feature_has_a_matching_bool_cli_key() {
+        for feature in crate::labs::Feature::ALL {
+            let name = feature.settings_key();
+            let key = keys().find(|key| key.key == name).unwrap_or_else(|| {
+                panic!(
+                    "Labs feature `{}` names no `hex settings` key `{name}`",
+                    feature.name()
+                )
+            });
+            assert!(
+                matches!(key.kind, Kind::Bool),
+                "Labs feature `{}` key `{name}` is {:?}, expected Bool",
+                feature.name(),
+                key.kind
+            );
+
+            let default = AppSettings::default();
+            assert!(!feature.on(&default), "{} defaults on", feature.name());
+            assert_eq!(
+                get(&default, name).unwrap()[0].value,
+                Value::Bool(false),
+                "`{name}` did not read false for default {}",
+                feature.name()
+            );
+
+            let mut via_feature = default.clone();
+            feature.set(&mut via_feature, true);
+            assert!(feature.on(&via_feature), "{}", feature.name());
+            assert_eq!(
+                get(&via_feature, name).unwrap()[0].value,
+                Value::Bool(true),
+                "`{name}` does not read the bool `Feature::set` wrote for {}",
+                feature.name()
+            );
+
+            let via_cli = apply(&default, name, "true", &rules()).unwrap().settings;
+            assert!(
+                feature.on(&via_cli),
+                "applying `{name} true` did not turn on `Feature::on` for {}",
+                feature.name()
+            );
+            assert_eq!(
+                via_cli,
+                via_feature,
+                "applying `{name} true` diverged from `Feature::set(true)` for {}",
+                feature.name()
+            );
+
+            let mut off_via_feature = via_feature.clone();
+            feature.set(&mut off_via_feature, false);
+            let off_via_cli = apply(&via_feature, name, "false", &rules())
+                .unwrap()
+                .settings;
+            assert!(!feature.on(&off_via_cli), "{}", feature.name());
+            assert_eq!(
+                off_via_cli,
+                off_via_feature,
+                "applying `{name} false` diverged from `Feature::set(false)` for {}",
+                feature.name()
+            );
+
+            for extra in feature.extra_settings_keys() {
+                assert!(
+                    keys().any(|key| key.key == *extra),
+                    "Labs feature `{}` companion key `{extra}` is missing from `keys()`",
+                    feature.name()
+                );
+                assert_eq!(
+                    crate::labs::Feature::for_settings_key(extra),
+                    Some(feature),
+                    "companion key `{extra}` did not map back to `{}`",
+                    feature.name()
+                );
+            }
+        }
+    }
+
     #[test]
     fn ui_language_accepts_traditional_chinese_in_any_case() {
         for raw in ["zh-Hant", "zh-hant", "ZH_HANT"] {
@@ -970,6 +1349,597 @@ mod tests {
         let change = apply(&AppSettings::default(), "ui_language", "zh", &rules()).unwrap();
         let shown = get(&change.settings, "ui_language").unwrap();
         assert_eq!(shown[0].value, Value::String("zh".into()));
+    }
+
+    #[test]
+    fn the_hud_height_gap_is_whole_points_in_range() {
+        let change = apply(
+            &AppSettings::default(),
+            "labs.hud_bottom_gap",
+            "120",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(change.settings.labs.hud_bottom_gap, 120);
+        assert_eq!(
+            apply(
+                &AppSettings::default(),
+                "labs.hud_bottom_gap",
+                "401",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+        assert_eq!(
+            apply(
+                &AppSettings::default(),
+                "labs.hud_bottom_gap",
+                "-1",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+    }
+
+    #[test]
+    fn the_new_screenshot_options_parse_in_range_and_stay_dev_only() {
+        let settings = AppSettings::default();
+
+        let change = apply(&settings, "screenshots.format", "JPEG", &rules()).unwrap();
+        assert_eq!(
+            change.settings.screenshots.format,
+            crate::app_settings::ScreenshotFormat::Jpeg
+        );
+        assert_eq!(
+            apply(&settings, "screenshots.format", "webp", &rules())
+                .unwrap_err()
+                .code,
+            "invalid-value"
+        );
+
+        for (name, accepted, refused) in [
+            ("screenshots.jpeg_quality", ["1", "100"], ["0", "101"]),
+            ("screenshots.window_padding", ["0", "128"], ["129", "-1"]),
+        ] {
+            for raw in accepted {
+                apply(&settings, name, raw, &rules())
+                    .unwrap_or_else(|error| panic!("`{name}` refused {raw}: {}", error.message));
+            }
+            for raw in refused {
+                assert_eq!(
+                    apply(&settings, name, raw, &rules()).unwrap_err().code,
+                    "invalid-value",
+                    "`{name} {raw}`"
+                );
+            }
+        }
+        for raw in ["0", "2", "3", "5", "10"] {
+            let change = apply(&settings, "screenshots.timer_seconds", raw, &rules()).unwrap();
+            let seconds = raw.parse::<u32>().unwrap();
+            assert_eq!(change.settings.screenshots.timer_seconds, seconds);
+            assert_eq!(
+                get(&change.settings, "screenshots.timer_seconds").unwrap()[0].value,
+                Value::String(raw.into()),
+                "timer seconds are a number choice"
+            );
+        }
+        for raw in ["1", "4", "20", "60", "-1"] {
+            assert_eq!(
+                apply(&settings, "screenshots.timer_seconds", raw, &rules())
+                    .unwrap_err()
+                    .code,
+                "invalid-value",
+                "`screenshots.timer_seconds {raw}`"
+            );
+        }
+
+        for name in [
+            "screenshots.freeze_screen",
+            "screenshots.window_wallpaper",
+            "screenshots.window_shadow",
+            "screenshots.copy_only",
+            "screenshots.image_1x",
+        ] {
+            let change = apply(&settings, name, "on", &rules()).unwrap();
+            let saved = serde_json::to_value(&change.settings).unwrap();
+            let path = format!("/{}", name.replace('.', "/"));
+            assert_eq!(saved.pointer(&path), Some(&Value::Bool(true)), "{name}");
+        }
+
+        // The text shortcut records a chosen chord, and `none` turns it off.
+        let text = apply(
+            &settings,
+            "screenshots.text_hotkey",
+            "command+shift+2",
+            &rules(),
+        )
+        .unwrap()
+        .settings
+        .screenshots
+        .text_hotkey;
+        assert_eq!(
+            text.as_ref()
+                .and_then(|binding| binding.key.as_ref())
+                .map(|key| key.label.as_str()),
+            Some("2")
+        );
+        let cleared = apply(&settings, "screenshots.text_hotkey", "none", &rules()).unwrap();
+        assert_eq!(cleared.settings.screenshots.text_hotkey, None);
+
+        // Stable keeps these keys and their saved values but never writes
+        // them; the options Screenshots always had stay writable.
+        #[cfg(target_os = "macos")]
+        {
+            let _stable = crate::dev_build::pretend_stable();
+            for name in [
+                "screenshots.format",
+                "screenshots.jpeg_quality",
+                "screenshots.freeze_screen",
+                "screenshots.timer_seconds",
+                "screenshots.window_wallpaper",
+                "screenshots.window_padding",
+                "screenshots.window_shadow",
+                "screenshots.copy_only",
+                "screenshots.image_1x",
+                "screenshots.text_hotkey",
+                "screenshots.confirm_delete",
+            ] {
+                let error = unavailable(name).expect(name);
+                assert_eq!(error.code, "unsupported", "{name}");
+                assert!(error.message.contains("dev builds"), "{}", error.message);
+            }
+            assert!(unavailable("screenshots.hotkey").is_none());
+        }
+    }
+
+    #[test]
+    fn new_screenshot_options_parse_validate_and_stay_dev_only() {
+        use crate::app_settings::{ScreenshotCorner, ScreenshotDestination, ScreenshotToolbar};
+
+        let mut settings = AppSettings::default();
+        // Recording must be independent of Annotate (on by default), so start
+        // with Annotate explicitly off before exercising the new Lab.
+        #[cfg(hex_capture)]
+        {
+            settings.capture.enabled = false;
+        }
+        for (name, raw, code) in [
+            ("screenshots.area_hotkey", "command+shift+0", 48),
+            ("screenshots.window_hotkey", "command+shift+7", 55),
+            ("screenshots.screen_hotkey", "command+shift+8", 56),
+            ("screenshots.history_hotkey", "command+shift+9", 57),
+        ] {
+            let change = apply(&settings, name, raw, &rules()).unwrap();
+            let binding = match name {
+                "screenshots.area_hotkey" => change.settings.screenshots.area_hotkey.as_ref(),
+                "screenshots.window_hotkey" => change.settings.screenshots.window_hotkey.as_ref(),
+                "screenshots.screen_hotkey" => change.settings.screenshots.screen_hotkey.as_ref(),
+                "screenshots.history_hotkey" => change.settings.screenshots.history_hotkey.as_ref(),
+                _ => unreachable!(),
+            }
+            .expect(name);
+            assert_eq!(binding.key.as_ref().map(|key| key.code), Some(code));
+            let cleared = apply(&settings, name, "none", &rules()).unwrap();
+            assert_eq!(get(&cleared.settings, name).unwrap()[0].value, Value::Null);
+        }
+
+        for (name, raw, expected) in [
+            ("screenshots.history_enabled", "on", true),
+            ("screenshots.cursor_info", "on", true),
+            ("screenshots.hide_desktop_icons", "on", true),
+            ("screenshots.save_file", "off", false),
+            ("screenshots.copy_file", "off", false),
+            ("screenshots.quick_access", "off", false),
+            ("screenshots.confirm_delete", "on", true),
+            ("screenshots.record_quick_access", "off", false),
+            ("screenshots.record_copy_file", "on", true),
+            ("screenshots.record_open_editor", "on", true),
+        ] {
+            let change = apply(&settings, name, raw, &rules()).unwrap();
+            let saved = serde_json::to_value(&change.settings).unwrap();
+            assert_eq!(
+                saved.pointer(&format!("/{}", name.replace('.', "/"))),
+                Some(&Value::Bool(expected)),
+                "{name}"
+            );
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let change = apply(&settings, "screenshots.record_save_file", "off", &rules()).unwrap();
+            assert!(!change.settings.screenshots.record_save_file);
+        }
+
+        for raw in ["1", "3", "7", "30"] {
+            let change = apply(&settings, "screenshots.history_days", raw, &rules()).unwrap();
+            assert_eq!(
+                change.settings.screenshots.history_days,
+                raw.parse::<u32>().unwrap()
+            );
+            assert_eq!(
+                get(&change.settings, "screenshots.history_days").unwrap()[0].value,
+                Value::String(raw.into())
+            );
+        }
+        for raw in ["0", "2", "5", "14", "31", "60", "-1"] {
+            assert_eq!(
+                apply(&settings, "screenshots.history_days", raw, &rules())
+                    .unwrap_err()
+                    .code,
+                "invalid-value",
+                "screenshots.history_days {raw}"
+            );
+        }
+
+        for raw in ["top", "bottom", "center", "none"] {
+            let change = apply(&settings, "screenshots.toolbar_position", raw, &rules()).unwrap();
+            assert_eq!(change.settings.screenshots.toolbar_position.id(), raw);
+            assert_eq!(
+                get(&change.settings, "screenshots.toolbar_position").unwrap()[0].value,
+                Value::String(raw.into())
+            );
+        }
+        assert_eq!(
+            apply(
+                &settings,
+                "screenshots.toolbar_position",
+                "middle",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+        assert_eq!(
+            settings.screenshots.toolbar_position,
+            ScreenshotToolbar::Top
+        );
+
+        for raw in ["bottom_left", "bottom_right", "top_left", "top_right"] {
+            let change = apply(&settings, "screenshots.stack_corner", raw, &rules()).unwrap();
+            assert_eq!(change.settings.screenshots.stack_corner.id(), raw);
+            assert_eq!(
+                get(&change.settings, "screenshots.stack_corner").unwrap()[0].value,
+                Value::String(raw.into())
+            );
+        }
+        assert_eq!(
+            apply(&settings, "screenshots.stack_corner", "middle", &rules())
+                .unwrap_err()
+                .code,
+            "invalid-value"
+        );
+        assert_eq!(
+            settings.screenshots.stack_corner,
+            ScreenshotCorner::BottomLeft
+        );
+
+        for raw in ["none", "markup", "pin"] {
+            let change = apply(&settings, "screenshots.destination", raw, &rules()).unwrap();
+            assert_eq!(change.settings.screenshots.destination.id(), raw);
+            assert_eq!(
+                get(&change.settings, "screenshots.destination").unwrap()[0].value,
+                Value::String(raw.into())
+            );
+        }
+        assert_eq!(
+            apply(&settings, "screenshots.destination", "editor", &rules())
+                .unwrap_err()
+                .code,
+            "invalid-value"
+        );
+        assert_eq!(
+            settings.screenshots.destination,
+            ScreenshotDestination::None
+        );
+
+        let recording = apply(&settings, "labs.screen_recording", "on", &rules()).unwrap();
+        assert!(recording.settings.labs.screen_recording);
+        let has_record_default = recording.settings.screenshots.record_hotkey.is_some();
+        assert_eq!(has_record_default, cfg!(target_os = "macos"));
+        assert!(!recording.settings.labs.screenshots);
+        #[cfg(hex_capture)]
+        assert!(!recording.settings.capture_on());
+
+        // A screenshot or recording may not be left with no usable output.
+        let mut no_still = settings.clone();
+        no_still.screenshots.save_file = false;
+        no_still.screenshots.copy_file = false;
+        no_still.screenshots.quick_access = true;
+        assert_eq!(
+            apply(&no_still, "screenshots.quick_access", "off", &rules())
+                .unwrap_err()
+                .code,
+            "invalid-value"
+        );
+        let with_pin = apply(&no_still, "screenshots.destination", "pin", &rules()).unwrap();
+        assert!(
+            apply(
+                &with_pin.settings,
+                "screenshots.quick_access",
+                "off",
+                &rules()
+            )
+            .is_ok()
+        );
+        let mut no_movie = settings.clone();
+        no_movie.screenshots.record_save_file = false;
+        no_movie.screenshots.record_quick_access = true;
+        no_movie.screenshots.record_copy_file = false;
+        no_movie.screenshots.record_open_editor = false;
+        assert_eq!(
+            apply(
+                &no_movie,
+                "screenshots.record_quick_access",
+                "off",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+        let copy_movie = apply(&no_movie, "screenshots.record_copy_file", "on", &rules()).unwrap();
+        assert!(
+            apply(
+                &copy_movie.settings,
+                "screenshots.record_quick_access",
+                "off",
+                &rules()
+            )
+            .is_ok()
+        );
+
+        // Stable keeps these keys and their saved values but never writes
+        // the new dev options; existing screenshot settings stay writable.
+        #[cfg(target_os = "macos")]
+        {
+            let _stable = crate::dev_build::pretend_stable();
+            for name in [
+                "screenshots.area_hotkey",
+                "screenshots.window_hotkey",
+                "screenshots.screen_hotkey",
+                "screenshots.history_hotkey",
+                "screenshots.history_enabled",
+                "screenshots.history_days",
+                "screenshots.cursor_info",
+                "screenshots.hide_desktop_icons",
+                "screenshots.toolbar_position",
+                "screenshots.stack_corner",
+                "screenshots.save_file",
+                "screenshots.copy_file",
+                "screenshots.quick_access",
+                "screenshots.confirm_delete",
+                "screenshots.destination",
+                "screenshots.record_save_file",
+                "screenshots.record_quick_access",
+                "screenshots.record_copy_file",
+                "screenshots.record_open_editor",
+            ] {
+                let error = unavailable(name).expect(name);
+                assert_eq!(error.code, "unsupported", "{name}");
+                assert!(
+                    error.message.contains("dev builds"),
+                    "{name}: {}",
+                    error.message
+                );
+            }
+            for name in [
+                "screenshots.hotkey",
+                "screenshots.record_hotkey",
+                "labs.screenshots",
+                "labs.screen_recording",
+            ] {
+                assert!(unavailable(name).is_none(), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_microphone_linger_window_is_seconds_in_settings_json() {
+        let settings = apply(
+            &AppSettings::default(),
+            "labs.keep_microphone_open",
+            "on",
+            &rules(),
+        )
+        .unwrap()
+        .settings;
+        assert!(settings.labs.keep_microphone_open);
+        assert_eq!(
+            settings.labs.keep_microphone_open_for(),
+            Some(std::time::Duration::from_secs(60)),
+            "the default window"
+        );
+        let change = apply(
+            &settings,
+            "labs.keep_microphone_open_seconds",
+            "180",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(change.settings.labs.keep_microphone_open_seconds, 180);
+        assert_eq!(
+            get(&change.settings, "labs.keep_microphone_open_seconds").unwrap()[0].value,
+            Value::String("180".into()),
+            "shown as its choice"
+        );
+        assert_eq!(
+            apply(
+                &settings,
+                "labs.keep_microphone_open_seconds",
+                "45",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+    }
+
+    #[test]
+    fn a_voice_prompt_phrase_needs_two_words_and_six_letters() {
+        let change = apply(&AppSettings::default(), "labs.voice_prompt", "on", &rules()).unwrap();
+        assert!(change.settings.labs.voice_prompt);
+        assert_eq!(
+            change.settings.labs.voice_prompt_phrase,
+            crate::dictation::voice_prompt::DEFAULT_PHRASE
+        );
+        let change = apply(
+            &change.settings,
+            "labs.voice_prompt_phrase",
+            "  say it better ",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.voice_prompt_phrase, "say it better",
+            "a saved phrase is trimmed"
+        );
+        for (raw, reason) in [
+            ("rewrite", "two words"),
+            ("a b c", "six letters"),
+            ("", "two words"),
+        ] {
+            let error =
+                apply(&change.settings, "labs.voice_prompt_phrase", raw, &rules()).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{raw}");
+            assert!(error.message.contains(reason), "{raw}: {}", error.message);
+        }
+        assert_eq!(
+            change.settings.labs.voice_prompt_phrase, "say it better",
+            "a refused draft leaves the saved phrase"
+        );
+    }
+
+    #[test]
+    fn a_clipboard_phrase_needs_two_words_and_six_letters() {
+        let change = apply(
+            &AppSettings::default(),
+            "labs.clipboard_phrase",
+            "on",
+            &rules(),
+        )
+        .unwrap();
+        assert!(change.settings.labs.clipboard_phrase);
+        assert_eq!(
+            change.settings.labs.clipboard_phrase_text,
+            crate::dictation::clipboard_phrase::DEFAULT_PHRASE
+        );
+        let change = apply(
+            &change.settings,
+            "labs.clipboard_phrase_text",
+            "  what I copied ",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.clipboard_phrase_text, "what I copied",
+            "a saved phrase is trimmed"
+        );
+        for (raw, reason) in [
+            ("clipboard", "two words"),
+            ("a clip", "six letters"),
+            ("", "two words"),
+        ] {
+            let error = apply(
+                &change.settings,
+                "labs.clipboard_phrase_text",
+                raw,
+                &rules(),
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{raw}");
+            assert!(error.message.contains(reason), "{raw}: {}", error.message);
+        }
+        assert_eq!(
+            change.settings.labs.clipboard_phrase_text, "what I copied",
+            "a refused draft leaves the saved phrase"
+        );
+    }
+
+    #[test]
+    fn a_stop_phrase_needs_two_words_and_six_letters() {
+        let change = apply(&AppSettings::default(), "labs.stop_phrase", "on", &rules()).unwrap();
+        assert!(change.settings.labs.stop_phrase);
+        assert_eq!(
+            change.settings.labs.stop_phrase_text,
+            crate::dictation::stop_phrase::DEFAULT_PHRASE
+        );
+        let change = apply(
+            &change.settings,
+            "labs.stop_phrase_text",
+            "  that's all ",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.stop_phrase_text, "that's all",
+            "a saved phrase is trimmed"
+        );
+        for (raw, reason) in [
+            ("stop", "two words"),
+            ("a b c", "six letters"),
+            ("", "two words"),
+        ] {
+            let error =
+                apply(&change.settings, "labs.stop_phrase_text", raw, &rules()).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{raw}");
+            assert!(error.message.contains(reason), "{raw}: {}", error.message);
+        }
+        assert_eq!(
+            change.settings.labs.stop_phrase_text, "that's all",
+            "a refused draft leaves the saved phrase"
+        );
+        assert_eq!(
+            get(&change.settings, "labs.stop_phrase_text").unwrap()[0].value,
+            Value::String("that's all".into())
+        );
+    }
+
+    #[test]
+    fn a_signature_is_trimmed_and_must_be_one_line() {
+        let change = apply(&AppSettings::default(), "labs.signature", "on", &rules()).unwrap();
+        assert!(change.settings.labs.signature);
+        assert_eq!(
+            change.settings.labs.signature_text,
+            crate::dictation::signature::DEFAULT_TEXT
+        );
+        let change = apply(
+            &change.settings,
+            "labs.signature_text",
+            "  Dax, from Hex ",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.signature_text, "Dax, from Hex",
+            "a saved signature is trimmed"
+        );
+        let error = apply(
+            &change.settings,
+            "labs.signature_text",
+            "two\nlines",
+            &rules(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid-value");
+        assert!(error.message.contains("one line"), "{}", error.message);
+        assert_eq!(
+            change.settings.labs.signature_text, "Dax, from Hex",
+            "a refused draft leaves the saved signature"
+        );
+        let change = apply(&change.settings, "labs.signature_text", "", &rules()).unwrap();
+        assert!(
+            change.settings.labs.signature_text.is_empty(),
+            "empty is allowed and appends nothing"
+        );
+        assert_eq!(
+            get(&change.settings, "labs.signature_text").unwrap()[0].value,
+            Value::String(String::new())
+        );
     }
 
     #[test]
@@ -1087,6 +2057,44 @@ mod tests {
     }
 
     #[test]
+    fn meeting_shortcut_cli_sets_clears_and_refuses_modifier_only_bindings() {
+        let settings = AppSettings::default();
+        assert_eq!(
+            get(&settings, "meetings.hotkey").unwrap()[0].value,
+            Value::Null
+        );
+        let enabled = apply(&settings, "labs.meeting_shortcut", "on", &rules())
+            .unwrap()
+            .settings;
+        assert!(enabled.labs.meeting_shortcut);
+        let bound = apply(&enabled, "meetings.hotkey", "ctrl+shift+m", &rules())
+            .unwrap()
+            .settings;
+        assert!(
+            bound
+                .meetings
+                .hotkey
+                .as_ref()
+                .is_some_and(|b| b.key.is_some())
+        );
+        let cleared = apply(&bound, "meetings.hotkey", "none", &rules())
+            .unwrap()
+            .settings;
+        assert_eq!(cleared.meetings.hotkey, None);
+        let host_rules = ShortcutRules {
+            rule: crate::rune_ui::shortcut_rules().rule,
+            ..rules()
+        };
+        assert_eq!(
+            apply(&enabled, "meetings.hotkey", "ctrl+shift", &host_rules)
+                .unwrap_err()
+                .code,
+            "invalid-value",
+            "modifier-only meeting shortcut is refused"
+        );
+    }
+
+    #[test]
     fn settings_read_by_key_and_prefix() {
         let settings = AppSettings::default();
         let all = list(&settings);
@@ -1187,6 +2195,39 @@ mod tests {
             get(&change.settings, "labs.appearance_theme").unwrap()[0].value,
             Value::String("dark".into())
         );
+        let change = apply(&settings, "labs.dictation_style", "on", &rules()).unwrap();
+        assert!(change.settings.labs.dictation_style);
+        assert_eq!(
+            change.settings.labs.dictation_style_choice,
+            crate::app_settings::DictationStyle::Polished,
+            "polished is the default"
+        );
+        let change = apply(
+            &change.settings,
+            "labs.dictation_style_choice",
+            "notes",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.dictation_style_choice,
+            crate::app_settings::DictationStyle::Notes
+        );
+        assert_eq!(
+            get(&change.settings, "labs.dictation_style_choice").unwrap()[0].value,
+            Value::String("notes".into())
+        );
+        assert_eq!(
+            apply(
+                &change.settings,
+                "labs.dictation_style_choice",
+                "song",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
         let change = apply(&settings, "ui_language", "none", &rules()).unwrap();
         assert_eq!(change.settings.ui_language, None);
         let change = apply(
@@ -1253,11 +2294,10 @@ mod tests {
         .unwrap();
         assert_eq!(cleared.settings.meetings.audio_retention, None);
         assert_eq!(
-            history.effects,
-            vec![Effect::HistoryRetention(
-                crate::history::HistoryRetention::Month
-            )]
+            history.settings.history_retention,
+            crate::history::HistoryRetention::Month
         );
+        assert!(history.effects.is_empty());
     }
 
     /// Issue 767: Menu alone (Caps Lock remapped to it) is a Linux
@@ -1296,6 +2336,49 @@ mod tests {
         }
     }
 
+    #[test]
+    fn caps_lock_alone_needs_no_lab_on_windows_but_navigation_still_does() {
+        let rules = ShortcutRules {
+            key_named: |name| Ok(HotkeyKey::named(name)),
+            rule: |_, _| Ok(()),
+        };
+        let settings = AppSettings::default();
+        assert!(!settings.labs.standalone_special_keys);
+        for name in ["capslock", "caps_lock", "Caps Lock"] {
+            let result = apply(&settings, "dictation_hotkey", name, &rules);
+            if cfg!(target_os = "windows") {
+                let saved = result.unwrap().settings;
+                assert_eq!(format_hotkey(&saved.dictation_hotkey), "capslock");
+                let on = apply(&saved, "labs.standalone_special_keys", "on", &rules)
+                    .unwrap()
+                    .settings;
+                let off = apply(&on, "labs.standalone_special_keys", "off", &rules)
+                    .unwrap()
+                    .settings;
+                assert_eq!(off.dictation_hotkey, saved.dictation_hotkey);
+            } else {
+                assert_eq!(result.unwrap_err().code, "invalid-value");
+            }
+        }
+        for name in ["insert", "home", "end", "pageup", "pagedown"] {
+            let error = apply(&settings, "dictation_hotkey", name, &rules).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{name}");
+            if cfg!(target_os = "windows") {
+                assert!(error.message.contains("Special keys alone"), "{name}");
+                let on = apply(&settings, "labs.standalone_special_keys", "on", &rules)
+                    .unwrap()
+                    .settings;
+                let saved = apply(&on, "dictation_hotkey", name, &rules)
+                    .unwrap()
+                    .settings;
+                let off = apply(&saved, "labs.standalone_special_keys", "off", &rules)
+                    .unwrap()
+                    .settings;
+                assert_eq!(off.dictation_hotkey, HotkeyBinding::default(), "{name}");
+            }
+        }
+    }
+
     /// Issue 1050: § alone is a Linux shortcut only with Labs › Section key
     /// alone on, and turning the toggle off puts it back to the default.
     #[test]
@@ -1316,6 +2399,62 @@ mod tests {
         assert_eq!(off.settings.dictation_hotkey, HotkeyBinding::default());
     }
 
+    /// Issue 181: any shortcut on the microphone (dictation) key needs Labs ›
+    /// Microphone key alone on macOS, with or without a modifier. Off, both
+    /// are refused pointing at the lab, and turning the toggle off puts a
+    /// saved one back to its default.
+    #[test]
+    fn the_microphone_key_needs_its_labs_toggle() {
+        let settings = AppSettings::default();
+        let without_toggle = apply(&settings, "dictation_hotkey", "microphone", &rules());
+        assert_eq!(without_toggle.unwrap_err().code, "invalid-value");
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let with_modifier = apply(&settings, "dictation_hotkey", "option+microphone", &rules());
+        let error = with_modifier.unwrap_err();
+        assert_eq!(error.code, "invalid-value");
+        assert!(error.message.contains("mic key"), "{}", error.message);
+        assert!(
+            error.message.contains("microphone-key"),
+            "{}",
+            error.message
+        );
+        for name in [
+            "cancel_hotkey",
+            "screenshots.hotkey",
+            "screenshots.area_hotkey",
+            "screenshots.window_hotkey",
+        ] {
+            let error = apply(&settings, name, "microphone", &rules()).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{name}");
+            assert!(error.message.contains("mic key"), "{}", error.message);
+        }
+        let on = apply(&settings, "labs.microphone_key", "on", &rules())
+            .unwrap()
+            .settings;
+        assert!(on.labs.microphone_key);
+        let change = apply(&on, "dictation_hotkey", "option+microphone", &rules()).unwrap();
+        assert!(change.settings.dictation_hotkey.uses_microphone_key());
+        assert_eq!(
+            format_hotkey(&change.settings.dictation_hotkey),
+            "option+mic"
+        );
+        // Screenshots never take it: their keys are read after Hex's session
+        // tap has taken the press.
+        for name in ["screenshots.hotkey", "screenshots.area_hotkey"] {
+            let error = apply(&on, name, "microphone", &rules()).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{name}");
+            assert!(
+                error.message.contains("mic key") && error.message.contains("screenshot"),
+                "{name}: {}",
+                error.message
+            );
+        }
+        let off = apply(&change.settings, "labs.microphone_key", "off", &rules()).unwrap();
+        assert_eq!(off.settings.dictation_hotkey, HotkeyBinding::default());
+    }
+
     #[test]
     fn interface_language_offers_every_translation() {
         let key = keys().find(|key| key.key == "ui_language").unwrap();
@@ -1332,6 +2471,18 @@ mod tests {
     }
 
     #[test]
+    fn enabling_tones_restores_a_nonzero_level() {
+        let settings = AppSettings {
+            sound_effects: false,
+            sound_effect_volume: 0.0,
+            ..Default::default()
+        };
+        let change = apply(&settings, "sound_effects", "true", &rules()).unwrap();
+        assert!(change.settings.sound_effects);
+        assert!(change.settings.sound_effect_volume > 0.0);
+    }
+
+    #[test]
     fn zero_volume_turns_tones_off_and_keeps_the_level() {
         let settings = AppSettings::default();
         let change = apply(&settings, "sound_effect_volume", "0", &rules()).unwrap();
@@ -1343,6 +2494,50 @@ mod tests {
         let change = apply(&change.settings, "sound_effect_volume", "0.25", &rules()).unwrap();
         assert!(change.settings.sound_effects);
         assert_eq!(change.settings.sound_effect_volume, 0.25);
+    }
+
+    /// The key's help is a constant, so it can't be formatted from the
+    /// grace; this keeps it saying it.
+    #[test]
+    fn stop_when_call_ends_copy_names_the_grace() {
+        let grace = format!(
+            " {} s ",
+            crate::meeting::detection::AUTO_STOP_GRACE.as_secs()
+        );
+        let key = keys()
+            .find(|key| key.key == "meetings.stop_when_call_ends")
+            .unwrap();
+        assert!(key.about.contains(&grace), "{}", key.about);
+    }
+
+    #[test]
+    fn number_choices_offer_exactly_what_settings_accept() {
+        let choices = |name: &str| {
+            let key = keys().find(|key| key.key == name).unwrap();
+            let Kind::NumberChoice(choices) = key.kind else {
+                panic!("{name} is a number choice");
+            };
+            choices
+                .iter()
+                .map(|choice| choice.parse::<u32>().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            choices("meetings.calendar.lead_minutes"),
+            crate::app_settings::CALENDAR_LEAD_MINUTES.map(u32::from)
+        );
+        assert_eq!(
+            choices("labs.unload_idle_minutes"),
+            crate::app_settings::UNLOAD_IDLE_MINUTES
+        );
+        assert_eq!(
+            choices("labs.keep_microphone_open_seconds"),
+            crate::app_settings::KEEP_MICROPHONE_OPEN_SECONDS
+        );
+        assert_eq!(
+            choices("screenshots.timer_seconds"),
+            crate::app_settings::SCREENSHOT_TIMER_SECONDS
+        );
     }
 
     #[test]
@@ -1566,6 +2761,76 @@ mod tests {
     }
 
     #[test]
+    fn auto_languages_take_a_comma_or_json_list_of_known_codes() {
+        let change = apply(
+            &AppSettings::default(),
+            "labs.auto_languages",
+            "en, ES",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(change.settings.labs.auto_languages, ["en", "es"]);
+        let change = apply(&change.settings, "labs.auto_languages", "[]", &rules()).unwrap();
+        assert!(change.settings.labs.auto_languages.is_empty());
+        for raw in ["en,klingon", "auto", "[1]"] {
+            assert_eq!(
+                apply(
+                    &AppSettings::default(),
+                    "labs.auto_languages",
+                    raw,
+                    &rules()
+                )
+                .unwrap_err()
+                .code,
+                "invalid-value",
+                "{raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn meeting_radar_terms_accepts_json_or_comma_list_and_normalizes() {
+        let change = apply(
+            &AppSettings::default(),
+            "labs.meeting_radar_terms",
+            r#"[" Alex ", "Phoenix", "alex"]"#,
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.meeting_radar_terms,
+            vec!["Alex", "Phoenix"]
+        );
+
+        let change = apply(
+            &change.settings,
+            "labs.meeting_radar_terms",
+            "Sam,  Phoenix , sam",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.labs.meeting_radar_terms,
+            vec!["Sam", "Phoenix"]
+        );
+        assert_eq!(
+            get(&change.settings, "labs.meeting_radar_terms").unwrap()[0].value,
+            serde_json::json!(["Sam", "Phoenix"])
+        );
+        assert_eq!(
+            apply(
+                &change.settings,
+                "labs.meeting_radar_terms",
+                "[123]",
+                &rules()
+            )
+            .unwrap_err()
+            .code,
+            "invalid-value"
+        );
+    }
+
+    #[test]
     fn a_bare_left_click_is_refused_but_other_mouse_buttons_are_not() {
         let named: fn(&str) -> Result<HotkeyKey, String> = |name| Ok(HotkeyKey::named(name));
         assert!(parse_hotkey("mouse1", named).is_err());
@@ -1608,7 +2873,7 @@ mod tests {
         assert_eq!(
             refused
                 .message
-                .contains("Labs › Double-tap on a lone modifier"),
+                .contains("Labs › Double-tap Option, Command, or Globe"),
             cfg!(target_os = "macos"),
             "{}",
             refused.message
@@ -1661,6 +2926,110 @@ mod tests {
             r#"{"transcription.model": "no_such_model"}"#,
         ] {
             assert!(apply_all(&settings, &values(refused), &rules()).is_err());
+        }
+
+        // A model's lab turns on in the same payload that chooses it, in
+        // either order, whatever this process's own switches say.
+        let ultra = r#"{"transcription.model": "parakeet_ultra"}"#;
+        assert_eq!(
+            apply_all(&settings, &values(ultra), &rules())
+                .unwrap_err()
+                .code,
+            "model-unavailable"
+        );
+        let change = apply_all(
+            &settings,
+            &values(r#"{"transcription.model": "parakeet_ultra", "labs.parakeet_ultra": true}"#),
+            &rules(),
+        )
+        .unwrap();
+        assert!(change.settings.labs.parakeet_ultra);
+        assert_eq!(
+            change.settings.transcription.model.as_str(),
+            "parakeet_ultra"
+        );
+        // Leaving Parakeet Ultra and turning its lab off also go together.
+        let change = apply_all(
+            &change.settings,
+            &values(r#"{"transcription.model": "parakeet_v3", "labs.parakeet_ultra": false}"#),
+            &rules(),
+        )
+        .unwrap();
+        assert!(!change.settings.labs.parakeet_ultra);
+        assert_eq!(change.settings.transcription.model.as_str(), "parakeet_v3");
+    }
+
+    #[cfg(hex_capture)]
+    #[test]
+    fn capture_routing_agent_host_and_opencode_read_write_and_save_compatibly() {
+        let base = AppSettings::default();
+        assert_eq!(
+            get(&base, "capture.routing.agent_host").unwrap()[0].value,
+            Value::Null
+        );
+        assert_eq!(
+            get(&base, "capture.routing.agent_opencode").unwrap()[0].value,
+            Value::Null
+        );
+
+        let updated = apply(
+            &base,
+            "capture.routing.agent_host",
+            "  user@devbox.example  ",
+            &rules(),
+        )
+        .unwrap()
+        .settings;
+        let updated = apply(
+            &updated,
+            "capture.routing.agent_opencode",
+            "~/bin/opencode",
+            &rules(),
+        )
+        .unwrap()
+        .settings;
+
+        assert_eq!(
+            updated.capture.routing.config().agent_host(),
+            Some("user@devbox.example")
+        );
+        assert_eq!(
+            updated.capture.routing.config().configured_agent_opencode(),
+            Some("~/bin/opencode")
+        );
+        assert_eq!(
+            get(&updated, "capture.routing.agent_host").unwrap()[0].value,
+            Value::String("user@devbox.example".into())
+        );
+        assert_eq!(
+            get(&updated, "capture.routing.agent_opencode").unwrap()[0].value,
+            Value::String("~/bin/opencode".into())
+        );
+
+        // Saved JSON preserves camelCase keys inside capture.routing.
+        let saved = serde_json::to_value(&updated).unwrap();
+        assert_eq!(
+            saved.pointer("/capture/routing/agentHost"),
+            Some(&Value::String("user@devbox.example".into()))
+        );
+        assert_eq!(
+            saved.pointer("/capture/routing/agentOpencode"),
+            Some(&Value::String("~/bin/opencode".into()))
+        );
+
+        // Clearing with `none` restores None; invalid values are rejected.
+        let cleared = apply(&updated, "capture.routing.agent_host", "none", &rules())
+            .unwrap()
+            .settings;
+        assert_eq!(cleared.capture.routing.config().agent_host, None);
+        for bad in ["-oProxyCommand=id", "bad host", "host;id"] {
+            assert_eq!(
+                apply(&base, "capture.routing.agent_host", bad, &rules())
+                    .unwrap_err()
+                    .code,
+                "invalid-value",
+                "{bad}"
+            );
         }
     }
 }
