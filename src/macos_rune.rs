@@ -299,8 +299,8 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     // sheet play immediately even before permissions let `recognition` start.
     // Opens no audio output device until a tone actually plays.
     let _ = crate::feedback::preload();
-    // Known before the observer's first report, so launching keeps the saved
-    // model instead of applying the current source's mapping.
+    // Known before the observer's first report: launching applies this
+    // source's mapping, and the report that repeats it changes nothing.
     let initial_input_source = settings
         .keyboard_model_switching
         .enabled

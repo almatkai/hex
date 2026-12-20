@@ -444,9 +444,10 @@ Source IDs are macOS input-source IDs, Windows keyboard layout handles
 (`04190419` for Russian), or X11 XKB layouts (`ru`, `de(neo)`). Omit a source
 for "Don't switch"; Apple Speech can't be mapped. Automatic switches load
 installed models only; they never download them. Enabling or editing the active
-mapping applies it; launching Hex does not reapply it. Wayland has no general
-protocol for the active layout, so there Hex keeps the settings but does not
-observe input-source changes or show these controls.
+mapping applies it, and so does launching Hex, since the layout may have changed
+while it was closed. Wayland has no general protocol for the active layout, so
+there Hex keeps the settings but does not observe input-source changes or show
+these controls.
 
 On macOS and Windows, `labs.app_model_switching` opts into switching the
 shared speech-model picker per dictation mode. Each mode, Global included, may
