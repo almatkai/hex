@@ -1,39 +1,45 @@
 //! The editor's panel: its toolbar, the shot with its marks and crop, and
 //! the Send to… list.
 
+mod sessions;
+
 use std::time::Duration;
 
+use rune::tok::space;
 use rune::{
-    Anim, Cursor, Cx, Drag, El, Phase, Spring, SpringPair, TextStyle, Transition, Tx, el, row, text,
+    Anim, Cursor, Cx, Drag, El, Phase, PopupMenu, Spring, SpringPair, TextStyle, Transition, Tx,
+    el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
-use super::clip::{Clip, duration_label};
+use super::clip::{Clip, Grip, duration_label, position_label, size_label};
+use super::layers;
 use super::marks::{self, Mark, Tool};
-use super::{
-    Editor, Layout, Listen, Out, PAD, SendList, Sessions, Shot, Talk, clamp_panel, matching, talk,
-};
+use super::{Editor, Layout, Listen, Out, PAD, Pressed, Shot, clamp_panel, zoom};
+use crate::app_settings::ExportSize;
 use crate::desktop::i18n::tr;
 use crate::rune_ui::capture_capsule::ink::{ink_red, layer};
-use crate::rune_ui::capture_capsule::surface::{self, CHIP_H, CHIP_PX, SHELL_RADIUS, medium};
-use crate::rune_ui::controls::{Paint, status_dot};
-use crate::rune_ui::icons::{ARROW_TOOL, BOX_TOOL, CROP_TOOL, MIC, PEN, TEXT_TOOL};
+use crate::rune_ui::capture_capsule::surface::{self, CHIP_H, SHELL_RADIUS, medium};
+use crate::rune_ui::controls::{PAUSE, PLAY, Paint};
+use crate::rune_ui::icons::{
+    ARROW_TOOL, BOX_TOOL, CROP_TOOL, PEN, REDACT_TOOL, REDO, TEXT_TOOL, UNDO,
+};
 
 /// The panel's corner, the capsule's and the thumbnail's.
 const RADIUS: f32 = SHELL_RADIUS;
 /// The shot's and the chips' corners, concentric with the panel's.
 const INNER_RADIUS: f32 = RADIUS - PAD;
-/// The open Send to… list.
-const LIST_W: f32 = 320.0;
-const ROW_H: f32 = 32.0;
-/// In on the HUD family's spring; out shorter, none. Reduce Motion fades.
-const ENTER: Spring =
-    crate::rune_ui::capture_capsule::tuning::spring(crate::rune_hud::spring::MORPH);
-const LEAVE: Spring = Spring::new(0.22, 0.0);
+/// Calm critically-damped entrance (`SETTLE`) and faster exit (`SNAP_EXIT`).
+/// Reduce Motion fades.
+const ENTER: Spring = Spring::new(0.28, 0.0);
+const LEAVE: Spring = Spring::new(0.20, 0.0);
 const REDUCED: Spring =
     crate::rune_ui::capture_capsule::tuning::spring(crate::rune_hud::spring::REDUCED_FADE);
-/// How small it grows from.
+/// How small it grows from when opened directly (without a card zoom).
 const ENTER_SCALE: f32 = 0.96;
+/// Toolbar icon buttons at Regular (24 points) leave the 560-point panel
+/// room for six tools, undo and redo, Copy, Send to…, Narrate, and ✕.
+const TOOLBAR_ICON: ControlSize = ControlSize::Regular;
 
 /// The type of a text mark, `size` points.
 pub(super) fn text_style(size: f32) -> TextStyle {
@@ -48,6 +54,17 @@ pub(super) fn text_style(size: f32) -> TextStyle {
 /// `mark` drawn on a shot shown at `fit` points a pixel; `scale` is the
 /// shot's pixels per point.
 pub(super) fn mark_el(mark: &Mark, fit: f32, scale: f32) -> Option<El> {
+    if let Mark::Image(img) = mark {
+        return Some(layers::image_mark_el(img, fit));
+    }
+    if let Some([left, top, right, bottom]) = mark.redaction() {
+        // Match the opaque pixels in the exported PNG in either theme.
+        return Some(
+            el().absolute(left * fit, top * fit)
+                .size((right - left) * fit, (bottom - top) * fit)
+                .fill(rune::Color::BLACK),
+        );
+    }
     if let Mark::Text { at, text: typed } = mark {
         return Some(
             text(typed)
@@ -74,7 +91,7 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
         .w_full()
         .h_full()
         .hover_motion_within(Anim::INSTANT, Anim::INSTANT);
-    let Some(shot) = s.picture().filter(|_| s.on) else {
+    let Some(shot) = s.picture().filter(|_| s.on || s.zooming_out()) else {
         return root;
     };
     let k = p.k;
@@ -95,7 +112,11 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
     for shadow in &k.elevation.overlay {
         panel = panel.box_shadow(*shadow);
     }
-    let travel = if cx.is_reduced_motion() {
+    // When zooming from a card, `zoom::chrome` is the single authority for the
+    // panel's opacity reveal so no competing scale/opacity transition fights it.
+    let travel = if s.zoom.is_some() && !cx.is_reduced_motion() {
+        Transition::none()
+    } else if cx.is_reduced_motion() {
         Transition::opacity().springs(SpringPair::new(REDUCED, REDUCED))
     } else {
         Transition::opacity()
@@ -105,7 +126,7 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
             ))
             .springs(SpringPair::new(ENTER, LEAVE))
     };
-    let mut panel = panel
+    let mut panel = zoom::chrome(s, panel)
         .hit()
         .on_drag(|s: &mut Editor, d: &mut Drag, tx: &mut Tx| {
             match d.phase {
@@ -126,7 +147,16 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
             }
             tx.wake_after(Duration::ZERO);
         })
-        .transition(travel)
+        .transition(travel);
+    #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+    if let (Some(recording), Some(clip)) = (&s.recording, &s.clip) {
+        let panel = recording.view(p, s, clip, shot, panel, cx.is_reduced_motion());
+        return root
+            .child(panel)
+            .children(zoom::flying(p, s))
+            .children(recording.export_sheet(p, s));
+    }
+    panel = panel
         .child(
             el().absolute(0.0, 0.0)
                 .size(w, h)
@@ -136,13 +166,16 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
         .child(toolbar(p, s, w - 2.0 * PAD).absolute(PAD, PAD))
         .child(canvas_el(p, s, shot, layout));
     if let Some(clip) = &s.clip {
-        panel = panel.child(strip_el(p, clip, layout));
+        panel = panel
+            .child(transport_el(p, clip, layout))
+            .child(strip_el(p, clip, layout));
     }
-    let mut panel = panel.child(words_el(p, s, layout));
+    let mut panel =
+        layers::panel_drop_target(panel.child(words_el(p, s, layout)), s.clip.is_none());
     if let Some(list) = &s.send {
-        panel = panel.child(send_list(p, list).absolute(w - PAD - LIST_W, PAD + CHIP_H + 4.0));
+        panel = panel.child(sessions::send_list(p, list, w));
     }
-    root.child(panel)
+    root.child(panel).children(zoom::flying(p, s))
 }
 
 /// The shot, its marks, and the crop, taking the drags that draw.
@@ -151,12 +184,12 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
     let [ix, iy, iw, ih] = layout.image;
     let fit = layout.fit;
     let scale = shot.scale;
-    let cursor = if s.tool == Tool::Text {
-        Cursor::Text
-    } else {
-        Cursor::Crosshair
+    let cursor = match (s.selected_image.is_some(), s.tool) {
+        (true, _) => Cursor::Default,
+        (false, Tool::Text) => Cursor::Text,
+        _ => Cursor::Crosshair,
     };
-    let mut image = el()
+    let image = el()
         .key("shot")
         .absolute(ix, iy)
         .size(iw, ih)
@@ -165,21 +198,22 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
         .pixels_fit(shot.image.pixels(), rune::SurfaceFit::Fit)
         .clip_rounded(INNER_RADIUS)
         .instant_changes();
-    // A recording's frame takes no marks.
-    if s.clip.is_none() {
-        image =
-            image
-                .hit()
-                .cursor(cursor)
-                .on_drag(move |s: &mut Editor, d: &mut Drag, tx: &mut Tx| {
-                    if d.phase == Phase::Down {
-                        s.send = None;
-                        s.keys();
-                    }
-                    s.draw(d.phase, [d.x / fit, d.y / fit]);
-                    tx.wake_after(Duration::ZERO);
-                });
+    let mut image = zoom::panel_shot(s, image);
+    if let Some(player) = s
+        .clip
+        .as_ref()
+        .filter(|_| !s.zooming())
+        .and_then(Clip::movie)
+    {
+        image = image.child(
+            el().key("movie")
+                .absolute(0.0, 0.0)
+                .size(iw, ih)
+                .radius(INNER_RADIUS)
+                .video(player, rune::SurfaceFit::Fit),
+        );
     }
+    image = layers::attach_canvas_input(image, s.clip.is_none(), cursor, fit);
     let marks = s
         .marks
         .iter()
@@ -189,6 +223,12 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
         if let Some(mark) = mark_el(mark, fit, scale) {
             image = image.child(mark.key(key));
         }
+    }
+    if let Some(selected) = s.selected_image_mark() {
+        image = image.child(layers::selection_overlay(p, selected.rect, fit));
+    }
+    if s.drop_hover {
+        image = image.child(layers::drop_hover_overlay(p, [iw, ih], INNER_RADIUS));
     }
     if let Some((at, typed)) = &s.typing {
         let size = marks::TEXT_PT * scale * fit;
@@ -239,30 +279,38 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
     )
 }
 
-/// The tools on the left; a note, Copy, Save, Send to…, and ✕ on the
+/// The tools on the left; a note, Copy, Send to…, and ✕ on the
 /// right. Its empty middle moves the panel. A recording has the span kept
-/// in place of the tools, and no Copy: Save is its main action.
+/// and the size it exports at, with that size's estimate, in place of the
+/// tools; while a shrink runs, the button pressed shows how far it is.
 fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
     let k = p.k;
     let mut bar = row().center_y().gap(2.0).size(w, CHIP_H);
     if let Some(clip) = &s.clip {
         let [from, to] = clip.trim;
-        bar = bar.child(
-            text(format!("{} – {}", duration_label(from), duration_label(to)))
+        bar = bar.child(export_size(k, s)).child(
+            text(format!("{} – {}", position_label(from), duration_label(to)))
                 .key("span")
                 .font(medium())
                 .color(p.muted())
                 .single_line()
-                .px(CHIP_PX - 4.0),
+                .px(6.0),
         );
+    }
+    if s.clip.is_none() {
+        bar = bar
+            .child(history_button(p, s, false))
+            .child(history_button(p, s, true))
+            .child(el().w(space::S1).h_full());
     }
     for tool in Tool::ALL.into_iter().filter(|_| s.clip.is_none()) {
         bar = bar.child(
             IconButton::new(icon(tool))
                 .variant(IconButtonVariant::Ghost)
-                .control_size(ControlSize::Large)
+                .control_size(TOOLBAR_ICON)
                 .label(tr(tool.name()))
                 .help(tr(tool.name()))
+                .shortcut(tool.shortcut())
                 .expanded(s.tool == tool)
                 .on_press(move |s: &mut Editor| s.pick(tool))
                 .build(k)
@@ -270,6 +318,11 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
         );
     }
     let note = s.note.as_ref().map(|(note, _)| note.as_str()).unwrap_or("");
+    let ink = if s.failed.is_some() {
+        p.danger()
+    } else {
+        p.muted()
+    };
     bar = bar.child(
         row()
             .grow(1.0)
@@ -281,33 +334,44 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
                 text(note)
                     .key("note")
                     .font(k.ty.ui)
-                    .color(p.muted())
+                    .color(ink)
                     .single_line()
                     .truncate(),
             ),
     );
-    if s.clip.is_none() {
+    if s.failed.is_some() {
         bar = bar.child(push(
             k,
-            Button::new(tr("Copy"))
-                .variant(ButtonVariant::Contrast)
-                .on_press_tx(|s: &mut Editor, tx| s.deliver(Out::Copy, tx)),
+            Button::new(tr("Retry"))
+                .variant(ButtonVariant::Ghost)
+                .on_press(|s: &mut Editor, tx: &mut Tx| s.retry(tx)),
         ));
     }
-    let save = if s.clip.is_some() {
-        ButtonVariant::Contrast
-    } else {
-        ButtonVariant::Ghost
-    };
+    if cfg!(target_os = "macos") && s.clip.is_none() && crate::app_settings::capture_on_now() {
+        bar = bar.child(push(
+            k,
+            Button::new(tr("Narrate"))
+                .variant(ButtonVariant::Ghost)
+                .on_press(|s: &mut Editor, tx: &mut Tx| s.annotate(tx)),
+        ));
+    }
+    bar = bar.child(push(
+        k,
+        Button::new(pressed_label(s, Pressed::Copy, tr("Copy")))
+            .variant(ButtonVariant::Contrast)
+            .on_press(|s: &mut Editor, tx: &mut Tx| s.deliver(Out::Copy, tx)),
+    ));
+    if s.clip.is_some() {
+        bar = bar.child(push(
+            k,
+            Button::new(pressed_label(s, Pressed::Save, tr("Export")))
+                .variant(ButtonVariant::Ghost)
+                .on_press(|s: &mut Editor, tx: &mut Tx| s.choose_save(tx)),
+        ));
+    }
     bar.child(push(
         k,
-        Button::new(tr("Save"))
-            .variant(save)
-            .on_press_tx(|s: &mut Editor, tx| s.deliver(Out::Save, tx)),
-    ))
-    .child(push(
-        k,
-        Button::new(tr("Send to…"))
+        Button::new(pressed_label(s, Pressed::Send, tr("Send to…")))
             .variant(ButtonVariant::Ghost)
             .expanded(s.send.is_some())
             .on_press(|s: &mut Editor| s.open_send()),
@@ -318,15 +382,96 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
             .control_size(ControlSize::Large)
             .label(tr("Close"))
             .help(tr("Close"))
-            .on_press_tx(|s: &mut Editor, tx| s.close(tx))
+            .on_press(|s: &mut Editor, tx: &mut Tx| s.close(tx))
             .build(k)
             .key("close"),
     )
 }
 
-/// Under the shot: the microphone, then what was said over the shot, or
-/// how to say it. While a dictation goes, the microphone carries the
-/// recording dot and the words end with where it's at.
+/// Undo or Redo, greyed until there is a step on that stack.
+fn history_button(p: Paint, s: &Editor, redo: bool) -> El {
+    let k = p.k;
+    let label = if redo { tr("Redo") } else { tr("Undo") };
+    let stack = if redo { &s.redo_stack } else { &s.undo_stack };
+    IconButton::new(if redo { &REDO } else { &UNDO })
+        .variant(IconButtonVariant::Ghost)
+        .control_size(TOOLBAR_ICON)
+        .label(label)
+        .help(label)
+        .shortcut(if redo { "⇧⌘Z" } else { "⌘Z" })
+        .disabled(stack.is_empty())
+        .on_press(move |s: &mut Editor| {
+            if redo {
+                s.redo();
+            } else {
+                s.undo();
+            }
+        })
+        .build(k)
+        .key(if redo { "redo" } else { "undo" })
+}
+
+/// `label`, or how far the export pressed on it is.
+fn pressed_label(s: &Editor, pressed: Pressed, label: &str) -> String {
+    match s.exporting {
+        Some((on, done)) if on == pressed => format!("{}%", (done * 100.0).floor()),
+        _ => label.to_owned(),
+    }
+}
+
+/// The size a recording exports at and about how large it comes out; a
+/// press picks another, each with its own estimate.
+fn export_size(k: &rune_kit::Kit, s: &Editor) -> El {
+    let size = s.export_size;
+    let label = |size: ExportSize| match s.estimate(size) {
+        Some(bytes) if bytes > 0 => {
+            format!("{} · {}", tr(size.name()), estimate_label(size, bytes))
+        }
+        _ => tr(size.name()).to_owned(),
+    };
+    let title = label(size);
+    let options: Vec<(String, String)> = ExportSize::ALL
+        .into_iter()
+        .map(|size| (size.id().to_owned(), label(size)))
+        .collect();
+    let shown = title.clone();
+    let button = Button::new(title)
+        .variant(ButtonVariant::Outline)
+        .help(tr("Export size"))
+        .label_with(move |font, ink| {
+            row()
+                .center_y()
+                .gap(4.0)
+                .child(text(shown).font(font).color(ink).single_line())
+                .child(rune::icon(&rune_theme_opencode::icons::CHEVRON_DOWN, 10.0).color(ink))
+        })
+        .on_press(move |_: &mut Editor, tx: &mut Tx| {
+            let menu = PopupMenu::picker(options.clone(), size.id());
+            tx.popup_menu(menu, "export-size", |s: &mut Editor, picked, tx| {
+                if let Some(size) = ExportSize::ALL
+                    .into_iter()
+                    .find(|size| Some(size.id()) == picked)
+                {
+                    s.pick_export_size(size);
+                    tx.animated();
+                }
+            });
+        });
+    push(k, button).key("export-size")
+}
+
+/// An estimate as the picker shows it: as recorded it's the file's share,
+/// close to exact; shrunk, it's a guess.
+fn estimate_label(size: ExportSize, bytes: u64) -> String {
+    match size {
+        ExportSize::Original => size_label(bytes),
+        _ => format!("~{}", size_label(bytes)),
+    }
+}
+
+/// Under the shot: what was said over it. While a dictation goes the
+/// words end with where it's at; with nothing said and nothing going, the
+/// row is gone, leaving the shot the room.
 fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
     let k = p.k;
     let [x, y, w, h] = layout.words;
@@ -341,7 +486,7 @@ fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
             .key("words")
             .absolute(x, y)
             .size(w, h)
-            .py(super::WORDS_PY)
+            .py(space::S1)
             .center_y()
             .child(
                 words
@@ -351,64 +496,50 @@ fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
                     .min_w(0.0),
             );
     }
-    let recording = s.listen == Listen::Recording;
-    let mic_label = if recording {
-        tr("Finish talking")
-    } else {
-        tr("Talk over it")
-    };
-    let mut mic = IconButton::new(&MIC)
-        .variant(IconButtonVariant::Ghost)
-        .control_size(ControlSize::Large)
-        .label(mic_label)
-        .help(mic_label)
-        .expanded(recording)
-        .on_press(|_: &mut Editor| talk(Talk::Toggle))
-        .build(k)
-        .key("mic");
-    if recording {
-        mic = mic.child(status_dot(p.danger()).absolute(19.0, 4.0));
+    if !s.shows_words() {
+        return el().key("words").absolute(x, y).size(w, 0.0);
     }
     let status = match s.listen {
         Listen::Idle => None,
         Listen::Recording => Some(tr("Listening…")),
         Listen::Transcribing => Some(surface::processing()),
     };
-    let words = if !s.words.is_empty() {
-        text(&s.words).color(p.text())
-    } else if let Some(status) = status {
-        text(status).color(p.muted())
-    } else {
-        text(tr("Hold your dictation shortcut to talk over it")).color(p.faint())
-    };
     let mut line = row()
         .grow(1.0)
         .h_full()
-        .py(super::WORDS_PY)
+        .py(space::S1)
         .center_y()
-        .gap(8.0)
-        .child(
-            words
+        .gap(space::S2);
+    if s.words.is_empty() {
+        if let Some(status) = status {
+            line = line.child(
+                text(status)
+                    .font(medium())
+                    .color(p.muted())
+                    .max_lines(super::WORDS_LINES)
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        }
+    } else {
+        line = line.child(
+            text(&s.words)
                 .font(medium())
+                .color(p.text())
                 .max_lines(super::WORDS_LINES)
                 .grow(1.0)
                 .min_w(0.0),
         );
-    if let Some(status) = status.filter(|_| !s.words.is_empty()) {
-        line = line.child(
-            text(status)
-                .font(surface::small())
-                .color(p.muted())
-                .single_line(),
-        );
+        if let Some(status) = status {
+            line = line.child(
+                text(status)
+                    .font(surface::small())
+                    .color(p.muted())
+                    .single_line(),
+            );
+        }
     }
-    let mut bar = row()
-        .key("words")
-        .absolute(x, y)
-        .size(w, h)
-        .gap(super::GAP)
-        .child(mic.self_start())
-        .child(line);
+    let mut bar = row().key("words").absolute(x, y).size(w, h).child(line);
     if !s.words.is_empty() && s.listen == Listen::Idle {
         bar = bar.child(
             IconButton::new(k.glyph.close)
@@ -426,17 +557,72 @@ fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
 }
 
 /// A handle's width, at each end of the span kept.
-const HANDLE_W: f32 = 8.0;
+const HANDLE_W: f32 = 12.0;
+const PLAYHEAD_W: f32 = 3.0;
+/// How near a handle, in points, a press takes it rather than the playhead.
+const HANDLE_REACH: f32 = 16.0;
+
+/// Play or Pause, and where the playhead is of the whole recording.
+fn transport_el(p: Paint, clip: &Clip, layout: Layout) -> El {
+    let k = p.k;
+    let [x, y, w, h] = layout.transport;
+    let name = if clip.playing {
+        tr("Pause")
+    } else {
+        tr("Play")
+    };
+    let play = IconButton::new(if clip.playing { &PAUSE } else { &PLAY })
+        .variant(IconButtonVariant::Ghost)
+        .control_size(ControlSize::Large)
+        .label(name)
+        .help(name)
+        .shortcut("Space")
+        .on_press(|s: &mut Editor, tx: &mut Tx| {
+            if let Some(clip) = &mut s.clip {
+                clip.toggle_play();
+            }
+            tx.wake_after(Duration::ZERO);
+        })
+        .build(k)
+        .key("play");
+    row()
+        .key("transport")
+        .absolute(x, y)
+        .size(w, h)
+        .center_y()
+        .gap(4.0)
+        .child(play)
+        .child(
+            text(format!(
+                "{} / {}",
+                position_label(clip.at_ms),
+                duration_label(clip.duration_ms)
+            ))
+            .key("time")
+            .font(surface::small())
+            .color(p.muted())
+            .single_line(),
+        )
+}
 
 /// A recording's filmstrip: its frames side by side, the span kept framed
-/// between two handles and the rest shaded. A drag moves the nearer handle
-/// and shows the frame there above.
+/// between two handles with the rest dimmed, and the playhead. A press
+/// near a handle drags it; anywhere else it moves the playhead. Either
+/// shows the frame there above.
 fn strip_el(p: Paint, clip: &Clip, layout: Layout) -> El {
     let k = p.k;
     let [x, y, w, h] = layout.strip;
     let duration = clip.duration_ms.max(1) as f32;
     let at = |ms: u64| (ms as f32 / duration * w).clamp(0.0, w).round();
-    let cell = w / clip.frames.len().max(1) as f32;
+    // Cells keep the movie's shape at any strip width, each showing the
+    // frame nearest its middle, so a narrow editor still shows whole frames.
+    let aspect = clip
+        .frames
+        .first()
+        .map(|(_, shot)| shot.size[0] as f32 / shot.size[1].max(1) as f32)
+        .unwrap_or(16.0 / 10.0);
+    let cells = ((w / (h * aspect)).round() as usize).max(1);
+    let cell = w / cells as f32;
     let mut strip = el()
         .key("strip")
         .absolute(x, y)
@@ -445,7 +631,13 @@ fn strip_el(p: Paint, clip: &Clip, layout: Layout) -> El {
         .fill(k.c.layer_02)
         .clip_rounded(INNER_RADIUS)
         .instant_changes();
-    for (i, (_, frame)) in clip.frames.iter().enumerate() {
+    for i in 0..cells {
+        let Some((_, frame)) = clip
+            .frames
+            .get((i * 2 + 1) * clip.frames.len() / (cells * 2))
+        else {
+            continue;
+        };
         strip = strip.child(
             el().absolute((i as f32 * cell).floor(), 0.0)
                 .size(cell.ceil() + 1.0, h)
@@ -453,35 +645,53 @@ fn strip_el(p: Paint, clip: &Clip, layout: Layout) -> El {
         );
     }
     let (a, b) = (at(clip.trim[0]), at(clip.trim[1]));
-    let shade = k.alpha(k.c.black, 0.55);
+    let shade = k.alpha(k.c.bg_base, 0.72);
     if a > 0.0 {
         strip = strip.child(el().absolute(0.0, 0.0).size(a, h).fill(shade));
     }
     if b < w {
         strip = strip.child(el().absolute(b, 0.0).size(w - b, h).fill(shade));
     }
+    let span_w = (b - a).max(2.0 * HANDLE_W);
+    let a = a.min(w - span_w);
     strip = strip.child(
         el().key("span")
             .absolute(a, 0.0)
-            .size((b - a).max(2.0 * HANDLE_W), h)
+            .size(span_w, h)
             .radius(INNER_RADIUS)
             .border(2.0, p.text()),
     );
-    for (key, left) in [("start", a), ("end", b - HANDLE_W)] {
+    for (key, left) in [("start", a), ("end", a + span_w - HANDLE_W)] {
         strip = strip.child(
             el().key(key)
-                .absolute(left.clamp(0.0, (w - HANDLE_W).max(0.0)), 0.0)
+                .absolute(left, 0.0)
                 .size(HANDLE_W, h)
-                .radius(k.radius.sm)
+                .radius(INNER_RADIUS)
                 .fill(p.text())
                 .child(
-                    el().absolute(HANDLE_W * 0.5 - 0.75, h * 0.5 - 7.0)
-                        .size(1.5, 14.0)
-                        .radius(0.75)
+                    el().absolute(HANDLE_W * 0.5 - 1.0, h * 0.5 - 7.0)
+                        .size(2.0, 14.0)
+                        .radius(1.0)
                         .fill(k.c.bg_base),
                 ),
         );
     }
+    let head = at(clip.at_ms).clamp(a + HANDLE_W, (a + span_w - HANDLE_W).max(a + HANDLE_W));
+    // White in a dark halo, so it reads over any frame in either theme.
+    strip = strip.child(
+        el().key("playhead")
+            .absolute(head - PLAYHEAD_W * 0.5 - 1.0, 0.0)
+            .size(PLAYHEAD_W + 2.0, h)
+            .radius(PLAYHEAD_W * 0.5 + 1.0)
+            .fill(k.alpha(k.c.black, 0.5))
+            .child(
+                el().absolute(1.0, 1.0)
+                    .size(PLAYHEAD_W, h - 2.0)
+                    .radius(PLAYHEAD_W * 0.5)
+                    .fill(k.c.white),
+            ),
+    );
+    let reach = (HANDLE_REACH / w.max(1.0) * duration).round() as u64;
     strip
         .child(
             el().absolute(0.0, 0.0)
@@ -497,12 +707,15 @@ fn strip_el(p: Paint, clip: &Clip, layout: Layout) -> El {
             s.send = None;
             if let Some(clip) = &mut s.clip {
                 let ms = ((d.x / w).clamp(0.0, 1.0) * clip.duration_ms as f32).round() as u64;
-                let handle = match (d.phase, clip.holding) {
-                    (Phase::Down, _) | (_, None) => clip.nearer(ms),
-                    (_, Some(handle)) => handle,
+                let grip = match (d.phase, clip.holding) {
+                    (Phase::Down, _) | (_, None) => clip.grip(ms, reach),
+                    (_, Some(grip)) => grip,
                 };
-                clip.holding = (d.phase != Phase::Up).then_some(handle);
-                clip.drag(handle, ms);
+                clip.holding = (d.phase != Phase::Up).then_some(grip);
+                match grip {
+                    Grip::Handle(handle) => clip.drag(handle, ms),
+                    Grip::Playhead => clip.scrub(ms),
+                }
             }
             tx.instant();
             tx.wake_after(Duration::ZERO);
@@ -522,105 +735,7 @@ fn icon(tool: Tool) -> &'static rune::Icon {
         Tool::Arrow => &ARROW_TOOL,
         Tool::Box => &BOX_TOOL,
         Tool::Text => &TEXT_TOOL,
+        Tool::Redact => &REDACT_TOOL,
         Tool::Crop => &CROP_TOOL,
     }
-}
-
-/// The open Send to… list: what's typed, then the sessions it matches.
-fn send_list(p: Paint, list: &SendList) -> El {
-    let k = p.k;
-    let mut body = rune::col()
-        .key("send-list")
-        .w(LIST_W)
-        .padding(4.0)
-        .radius(INNER_RADIUS + 4.0)
-        .fill(k.c.bg_base)
-        .border(p.hair, k.c.border_weak)
-        .hit()
-        .role("listbox")
-        .label(tr("Send to…"));
-    for shadow in &k.elevation.overlay {
-        body = body.box_shadow(*shadow);
-    }
-    let caret = el().size(1.5, 16.0).radius(0.75).fill(p.accent());
-    let field = if list.query.is_empty() {
-        row()
-            .center_y()
-            .gap(1.0)
-            .child(caret)
-            .child(text(tr("Search sessions")).font(medium()).color(p.faint()))
-    } else {
-        row()
-            .center_y()
-            .gap(1.0)
-            .child(
-                text(&list.query)
-                    .font(medium())
-                    .color(p.text())
-                    .single_line(),
-            )
-            .child(caret)
-    };
-    body = body.child(
-        row()
-            .h(ROW_H)
-            .px(CHIP_PX - 4.0)
-            .center_y()
-            .child(field)
-            .role("textbox"),
-    );
-    let quiet = |message: &str| {
-        row()
-            .h(ROW_H)
-            .px(CHIP_PX - 4.0)
-            .center_y()
-            .child(text(message).font(medium()).color(p.faint()))
-    };
-    let dests = match &list.sessions {
-        Sessions::Loading => return body.child(quiet(tr("Looking for sessions…"))),
-        Sessions::Failed => return body.child(quiet(tr("Couldn't reach OpenCode"))),
-        Sessions::Ready(dests) => matching(dests, &list.query),
-    };
-    if dests.is_empty() {
-        return body.child(quiet(tr("No sessions")));
-    }
-    for (i, dest) in dests.into_iter().enumerate() {
-        let dest = dest.clone();
-        let mut entry = row()
-            .h(ROW_H)
-            .px(CHIP_PX - 4.0)
-            .gap(8.0)
-            .center_y()
-            .radius(INNER_RADIUS)
-            .hover(k.c.hover)
-            .press(k.c.pressed)
-            .role("option")
-            .checked(i == list.selected)
-            .label(dest.name.clone())
-            .child(
-                text(&dest.name)
-                    .font(medium())
-                    .color(p.text())
-                    .single_line()
-                    .truncate()
-                    .grow(1.0),
-            );
-        if let Some(folder) = &dest.folder {
-            entry = entry.child(
-                text(folder)
-                    .font(surface::small())
-                    .color(p.faint())
-                    .single_line()
-                    .truncate()
-                    .max_w(120.0),
-            );
-        }
-        if i == list.selected {
-            entry = entry.fill(k.c.hover);
-        }
-        body = body.child(
-            entry.on_press_tx(move |s: &mut Editor, tx| s.deliver(Out::Send(dest.clone()), tx)),
-        );
-    }
-    body
 }

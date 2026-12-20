@@ -17,9 +17,9 @@ use super::controls::{ButtonKind, Paint, button, setting_row};
 use super::modes::Selection;
 use super::{Menu, Ui};
 use crate::app_settings::AppSettings;
-use crate::desktop::i18n::{tr, tr_fill};
+use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::{
-    ModelCatalogState, OPENCODE_RETRY_INTERVAL, OpenCodeFeature, model_presentation,
+    ModelCatalogState, ModelDefault, OPENCODE_RETRY_INTERVAL, OpenCodeFeature, model_presentation,
     model_variants, open_opencode_docs, opencode_unavailable_copy, provider_label,
     start_model_catalog_load,
 };
@@ -32,14 +32,14 @@ const MODEL_FIELD_WIDTH: f32 = 240.0;
 pub(super) enum Target {
     Mode(Selection),
     /// `meetings.opencode_model` (Meetings › Settings › Summaries): no
-    /// thinking variant, and its default entry clears it, so Hex picks one
-    /// of its fast models.
+    /// thinking variant, and its default entry clears it, so OpenCode's own
+    /// default model writes them.
     MeetingSummary,
 }
 
 /// The meeting summary picker's default entry, and the field while it is
 /// chosen.
-pub(super) const SUMMARY_AUTOMATIC: &str = "Hex picks a fast model";
+pub(super) const SUMMARY_AUTOMATIC: &str = "OpenCode's default model";
 
 pub(super) struct Models {
     state: ModelCatalogState,
@@ -190,6 +190,21 @@ impl Models {
         models
     }
 
+    /// [`Models::fixture`] listing only a model Hex doesn't recommend, so an
+    /// unset key really gets OpenCode's own default.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn fixture_unranked() -> Self {
+        let mut models = Self::fixture();
+        if let ModelCatalogState::Loaded(catalog) = &mut models.state {
+            catalog
+                .models
+                .retain(|choice| choice.key == "opencode/grok-code");
+            catalog.default_key = Some("opencode/grok-code".into());
+            catalog.default_name = Some("Grok Code Fast".into());
+        }
+        models
+    }
+
     pub(super) fn fixture_not_running() -> Self {
         Self {
             state: ModelCatalogState::NotRunning,
@@ -202,7 +217,10 @@ impl Models {
 fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
     match target {
         Target::Mode(selection) => {
-            let processing = &super::modes::mode(settings, selection).post_processing;
+            let Some(mode) = super::modes::mode(settings, selection) else {
+                return (None, None);
+            };
+            let processing = &mode.post_processing;
             (processing.model.as_deref(), processing.variant.as_deref())
         }
         Target::MeetingSummary => (
@@ -224,7 +242,10 @@ fn set_model(
 ) {
     match target {
         Target::Mode(selection) => {
-            let processing = &mut super::modes::mode_mut(settings, selection).post_processing;
+            let Some(mode) = super::modes::mode_mut(settings, selection) else {
+                return;
+            };
+            let processing = &mut mode.post_processing;
             processing.model = model;
             processing.variant = variant;
         }
@@ -270,23 +291,12 @@ fn close_menu(ui: &mut Ui) {
     ui.open = None;
 }
 
-/// The catalog's status line under the model row's title.
-fn status(models: &Models) -> String {
-    match &models.state {
-        ModelCatalogState::Loading => tr("Loading OpenCode…").into(),
-        ModelCatalogState::NotRunning => tr("OpenCode isn't running").into(),
-        ModelCatalogState::Failed(error) => tr_fill("OpenCode models unavailable: {}", error),
-        ModelCatalogState::Loaded(catalog) => {
-            tr_fill("{} available models", &catalog.models.len().to_string())
-        }
-    }
-}
-
 /// The model row (and the thinking row when the model has variants).
 pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Vec<El> {
     let (model, variant) = selected(&ui.settings, target);
     let meeting = target == Target::MeetingSummary;
-    // Hex, not OpenCode's default, picks a meeting summary model left unset.
+    // An unset meeting summary uses OpenCode's own default model, so the field
+    // names that instead of a mode's automatic or default presentation.
     let presentation = if meeting && model.is_none() {
         None
     } else {
@@ -328,11 +338,13 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
                     .font(p.k.ty.small)
                     .color(p.muted()),
             )
-            .children(
-                presentation
-                    .is_default
-                    .then(|| Badge::new(tr("Default")).build(p.k)),
-            ),
+            .children(presentation.default.map(|default| {
+                Badge::new(match default {
+                    ModelDefault::Automatic => tr("Automatic"),
+                    ModelDefault::OpenCode => tr("Default"),
+                })
+                .build(p.k)
+            })),
         None if meeting => field.child(
             text(tr(SUMMARY_AUTOMATIC))
                 .key("name")
@@ -345,7 +357,7 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
             text(tr("Search available models"))
                 .key("placeholder")
                 .font(p.k.ty.ui)
-                .color(p.faint())
+                .color(p.muted())
                 .grow(1.0),
         ),
     };
@@ -383,12 +395,11 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
             control,
         )];
     }
-    let description = status(&ui.models);
     let mut rows = vec![setting_row(
         p,
         "opencode-model",
         tr("OpenCode model"),
-        Some(&description),
+        None,
         control,
     )];
     let catalog = ui.models.catalog();
@@ -422,20 +433,24 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
             .build(p.k, layer)
             .label(tr("Thinking"))
             .a11y_value(current.clone());
-        rows.push(setting_row(
-            p,
-            "thinking",
-            tr("Thinking"),
-            Some(tr("Choose how much reasoning the model should use")),
-            select,
-        ));
+        rows.push(setting_row(p, "thinking", tr("Thinking"), None, select));
     }
     rows
 }
 
-/// The model field's popover: a search over every model, with the OpenCode
-/// default first. Options are keyed by their place in the catalog, since
-/// model keys contain slashes.
+/// The popover's unset entry: Hex's automatic ranked pick while the catalog
+/// lists a ranked model, else OpenCode's own default model.
+fn default_entry_label(catalog: &ModelCatalog) -> &'static str {
+    if catalog.automatic_default() {
+        tr("Automatic")
+    } else {
+        tr("Use OpenCode default")
+    }
+}
+
+/// The model field's popover: a search over every model, with the automatic
+/// or OpenCode default first. Options are keyed by their place in the catalog,
+/// since model keys contain slashes.
 fn model_picker(ui: &Ui, p: Paint, target: Target, field: El, layer: &mut Vec<El>) -> El {
     let catalog = ui.models.catalog();
     let mut keys = Vec::new();
@@ -446,7 +461,7 @@ fn model_picker(ui: &Ui, p: Paint, target: Target, field: El, layer: &mut Vec<El
             options.push(ComboboxOption::new("0", tr(SUMMARY_AUTOMATIC)));
         } else if let Some(name) = &catalog.default_name {
             keys.push(None);
-            let mut option = ComboboxOption::new("0", tr("Use OpenCode default"));
+            let mut option = ComboboxOption::new("0", default_entry_label(catalog));
             option.detail = name.clone();
             options.push(option);
         }

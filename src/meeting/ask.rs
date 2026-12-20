@@ -38,7 +38,7 @@ fn on(feature: crate::labs::Feature, settings: &AppSettings) -> bool {
 }
 
 pub(crate) fn enabled(settings: &AppSettings) -> bool {
-    on(crate::labs::Feature::MeetingAsk, settings) && on(crate::labs::Feature::Meetings, settings)
+    on(crate::labs::Feature::MeetingAsk, settings) && settings.meetings.enabled
 }
 
 /// Check at the worker's entry, before reading the transcript or contacting Google.
@@ -46,7 +46,7 @@ pub(crate) fn require(settings: &AppSettings, signed_in: impl FnOnce() -> bool) 
     if !on(crate::labs::Feature::MeetingAsk, settings) {
         return Err(eyre!("{}", tr("Turn on Ask meetings in Labs")));
     }
-    if !on(crate::labs::Feature::Meetings, settings) {
+    if !settings.meetings.enabled {
         return Err(eyre!("{}", tr("Turn on Meetings in Labs")));
     }
     if !signed_in() {
@@ -77,7 +77,7 @@ fn bounded(text: &str, limit: usize) -> &str {
 /// Reuse notes' timestamped, bounded-turn representation. When it does not fit,
 /// BM25 ranks chunks by the question; neighbours add context and output stays chronological.
 fn excerpt(meeting: &Meeting, question: &str, budget: usize) -> (String, bool) {
-    let lines = super::notes::transcript_lines(&meeting.entries);
+    let lines = super::notes::transcript_lines(&meeting.entries, meeting.manifest.labels());
     let total = lines.iter().map(String::len).sum::<usize>() + lines.len().saturating_sub(1);
     if total <= budget {
         return (lines.join("\n"), false);
@@ -90,7 +90,7 @@ fn excerpt(meeting: &Meeting, question: &str, budget: usize) -> (String, bool) {
     if hits.is_empty() {
         // A question in another language may have no lexical match. Keep the
         // opening, middle, and ending like notes rather than just the opening.
-        let sampled = super::notes::excerpt(&meeting.entries, budget);
+        let sampled = super::notes::excerpt(&meeting.entries, meeting.manifest.labels(), budget);
         return (bounded(&sampled.text, budget).to_owned(), true);
     }
     let mut selected = BTreeSet::new();

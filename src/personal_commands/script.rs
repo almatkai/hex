@@ -326,6 +326,15 @@ fn timed_out(limit: Duration) -> String {
     format!("timed out after {} ms", limit.as_millis())
 }
 
+/// Whether `error` is a script running past its time limit rather than
+/// failing on its own.
+pub fn is_timeout(error: &str) -> bool {
+    error
+        .strip_prefix("timed out after ")
+        .and_then(|rest| rest.strip_suffix(" ms"))
+        .is_some_and(|ms| ms.parse::<u64>().is_ok())
+}
+
 /// Resolves and loads modules for one workspace: `@hex/commands`, and files
 /// inside the workspace by relative path. Module names are paths relative to
 /// the workspace, so errors read `hex.config.ts:12:5`.
@@ -359,6 +368,12 @@ impl WorkspaceLoader {
             .into_iter()
             .find(|candidate| self.root.join(candidate).is_file())
             .ok_or_else(|| "file not found".to_string())?;
+        if !super::is_script_file(&found) {
+            return Err(format!(
+                "only {} files can be imported",
+                super::script_extension_list()
+            ));
+        }
         let real = self
             .root
             .join(&found)
@@ -387,12 +402,15 @@ impl WorkspaceLoader {
             .borrow_mut()
             .sources
             .push((name.to_owned(), source.clone()));
-        if name.ends_with(".json") {
+        let extension = super::script_name_parts(Path::new(name))
+            .map(|(_, extension)| extension)
+            .unwrap_or_default();
+        if extension == "json" {
             serde_json::from_str::<serde_json::Value>(&source).map_err(|error| {
                 SourceError::Syntax(format!("{}:{}: {error}", error.line(), error.column()))
             })?;
             Ok(format!("export default {source}"))
-        } else if name.ends_with(".ts") || name.ends_with(".mts") {
+        } else if super::TYPESCRIPT_EXTENSIONS.contains(&extension.as_str()) {
             super::typescript::strip(&source).map_err(SourceError::Syntax)
         } else {
             Ok(source)

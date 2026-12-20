@@ -26,7 +26,7 @@ impl MlxArtifact {
 impl ModelRuntime {
     /// Whether Hex downloads and verifies this model's files (GGUF or MLX),
     /// rather than the system managing it.
-    pub const fn is_downloaded(self) -> bool {
+    pub fn is_downloaded(&self) -> bool {
         matches!(self, Self::Gguf(_) | Self::Mlx(_))
     }
 }
@@ -34,7 +34,7 @@ impl ModelRuntime {
 /// Every file is present at its pinned size.
 pub(super) fn installed(directory: &Path, artifact: &MlxArtifact) -> bool {
     artifact.files.iter().all(|file| {
-        fs::metadata(directory.join(file.filename))
+        fs::metadata(directory.join(file.local_name()))
             .is_ok_and(|metadata| metadata.len() == file.bytes)
     })
 }
@@ -44,7 +44,7 @@ pub(super) fn verified(directory: &Path, artifact: &MlxArtifact) -> bool {
     artifact
         .files
         .iter()
-        .all(|file| artifact_receipt_matches(&directory.join(file.filename), file))
+        .all(|file| artifact_receipt_matches(&directory.join(file.local_name()), file))
 }
 
 /// Checks every file of an installed MLX model against its pin, hashing
@@ -59,9 +59,9 @@ pub(super) fn verify_installed_at(
     if !directory.is_dir() {
         bail!("{name} is no longer installed. Open Settings to download it.");
     }
-    let _lock = lock_downloads(directory, canceled)?;
+    let _lock = lock_downloads(directory, canceled, || {})?;
     for file in artifact.files {
-        let path = directory.join(file.filename);
+        let path = directory.join(file.local_name());
         if !path.is_file() {
             bail!(
                 "{name} is missing {}. Open Settings to download it again.",
@@ -80,7 +80,7 @@ pub(super) fn verify_installed_at(
 /// directory once nothing else is in it.
 pub(super) fn remove_installed_at(directory: &Path, artifact: &MlxArtifact) -> Result<()> {
     for file in artifact.files {
-        super::remove_installed_at(&directory.join(file.filename))?;
+        super::remove_installed_at(&directory.join(file.local_name()))?;
     }
     if directory.is_dir() {
         let _ = fs::remove_file(directory.join(".download.lock"));
@@ -101,7 +101,7 @@ pub(super) fn download(
     downloaded_bytes: &AtomicU64,
     stage: &AtomicU8,
 ) -> Result<PathBuf> {
-    let ModelRuntime::Mlx(artifact) = model.runtime else {
+    let ModelRuntime::Mlx(artifact) = &model.runtime else {
         bail!("{} is not an MLX model", model.name);
     };
     let directory = model_path(model)?;
@@ -109,7 +109,7 @@ pub(super) fn download(
         download_artifact_in(
             &directory,
             file,
-            model.name,
+            &model.name,
             canceled,
             downloaded_bytes,
             stage,

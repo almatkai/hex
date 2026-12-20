@@ -47,6 +47,16 @@ const TEMPLATE_FILES: [(&str, &str); 1] = [(
 const TEMPLATE_CONFIG: &str = include_str!("personal_commands/hex.config.ts");
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(350);
+/// How long to wait before each retry of a config whose load ran out of time,
+/// as a busy login can make it (#4121). A file edit retries at once and starts
+/// over; after the last delay, only an edit or reload tries again.
+const LOAD_RETRY_DELAYS: [Duration; 5] = [
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(60),
+    Duration::from_secs(300),
+];
 const MAX_REGISTRATION_BYTES: usize = 256 * 1024;
 const MAX_TRANSFORMATIONS: usize = 128;
 const MAX_TRANSFORMATIONS_PER_INVOCATION: usize = 32;
@@ -90,8 +100,8 @@ const BUILTIN_TRANSFORMATIONS: &[BuiltinTransformation] = &[
     },
     BuiltinTransformation {
         id: NO_TRAILING_PUNCTUATION_TRANSFORMATION_ID,
-        name: "No trailing punctuation",
-        description: "Remove punctuation at the end of the text",
+        name: "No final period",
+        description: "Remove the final period, keeping ? and !",
         apply: remove_trailing_punctuation,
     },
 ];
@@ -100,6 +110,13 @@ fn builtin_transformation(id: &str) -> Option<&'static BuiltinTransformation> {
     BUILTIN_TRANSFORMATIONS
         .iter()
         .find(|transformation| transformation.id == id)
+}
+
+/// The built-in transformations' ids, in the order they're listed.
+pub fn builtin_transformation_ids() -> impl Iterator<Item = &'static str> {
+    BUILTIN_TRANSFORMATIONS
+        .iter()
+        .map(|transformation| transformation.id)
 }
 
 pub fn is_builtin_transformation(id: &str) -> bool {
@@ -286,6 +303,27 @@ pub fn workspace_configured() -> bool {
         .is_ok_and(|workspace| matches!(find_config(&workspace), Ok(Some(_)) | Err(_)))
 }
 
+/// Built-ins run natively and never need the script host.
+pub fn custom_transformations_selected(
+    processing: &crate::app_settings::DictationProcessingSettings,
+) -> bool {
+    std::iter::once(&processing.default_mode)
+        .chain(&processing.modes)
+        .flat_map(|mode| &mode.transformations)
+        .any(|id| !is_builtin_transformation(id))
+}
+
+/// Every OS discovers a newly initialized workspace before a transformation
+/// is selected. Call on the host's coarse refresh, not an audio callback.
+pub fn host_needed(custom_selected: bool) -> bool {
+    let allowed = !crate::policy::Policy::current().locks(crate::policy::Lock::Transforms);
+    host_required(custom_selected, allowed && workspace_configured(), allowed)
+}
+
+fn host_required(custom_selected: bool, configured: bool, allowed: bool) -> bool {
+    allowed && (custom_selected || configured)
+}
+
 /// Creates the config folder with Hex's typings and agent notes, and a
 /// starter `hex.config.ts` unless a config already exists.
 pub fn initialize_workspace() -> Result<PathBuf> {
@@ -405,6 +443,7 @@ impl PersonalCommands {
                     trust_file,
                     generation: 0,
                     loaded: None,
+                    retry: Retry::default(),
                     status: StatusSnapshot {
                         host_state: HostState::Starting,
                         ..StatusSnapshot::default()
@@ -458,7 +497,17 @@ struct Worker {
     /// Counts every load, so a stale transformation never reaches a newer config.
     generation: u64,
     loaded: Option<Loaded>,
+    /// The pending retry of a load that ran out of time.
+    retry: Retry,
     status: StatusSnapshot,
+}
+
+/// Retries of a config load that timed out: how many ran, and when the next
+/// one is due.
+#[derive(Default)]
+struct Retry {
+    attempts: usize,
+    at: Option<Instant>,
 }
 
 /// The loaded config, the generation it registered as, and each
@@ -505,6 +554,9 @@ impl Worker {
             {
                 reload_now = false;
                 changed_at = None;
+                self.retry = Retry::default();
+                self.reload();
+            } else if self.retry.at.is_some_and(|at| now >= at) {
                 self.reload();
             }
         }
@@ -520,6 +572,7 @@ impl Worker {
         let config = match find_config(&self.workspace) {
             Ok(Some(config)) => config,
             Ok(None) => {
+                self.retry = Retry::default();
                 if self.loaded.is_some() || self.status.host_state != HostState::NotConfigured {
                     self.deactivate();
                     self.persist();
@@ -535,6 +588,7 @@ impl Worker {
         let started = Instant::now();
         match load_config(&self.workspace, config) {
             Ok((script, candidate)) => {
+                self.retry = Retry::default();
                 self.transformations.activate(
                     self.generation,
                     candidate.limits.clone(),
@@ -565,6 +619,7 @@ impl Worker {
     }
 
     fn reject(&mut self, error: &str) {
+        self.schedule_retry(error);
         self.status.host_state = if self.loaded.is_some() {
             HostState::Active
         } else {
@@ -574,8 +629,28 @@ impl Worker {
         self.persist();
         tracing::error!(
             error,
-            "personal command config rejected; keeping the previous one"
+            active = self.loaded.is_some(),
+            retry_in_ms = self
+                .retry
+                .at
+                .map(|at| at.saturating_duration_since(Instant::now()).as_millis() as u64),
+            "personal command config rejected; any previous config stays active"
         );
+    }
+
+    /// Schedules another load after one that ran out of time, which a busy
+    /// system can cause on its own; any other error waits for an edit.
+    fn schedule_retry(&mut self, error: &str) {
+        let delay = script::is_timeout(error)
+            .then(|| LOAD_RETRY_DELAYS.get(self.retry.attempts))
+            .flatten();
+        match delay {
+            Some(delay) => {
+                self.retry.attempts += 1;
+                self.retry.at = Some(Instant::now() + *delay);
+            }
+            None => self.retry.at = None,
+        }
     }
 
     /// Forgets everything the last config registered.
@@ -911,16 +986,19 @@ fn spongebob_case(text: &str) -> String {
     output
 }
 
-// Sentence marks only. Closing quotes and brackets stay so a dictated
-// quotation or parenthetical keeps its pairing intact.
+// Full stops and pauses only. A question mark, an exclamation mark, or an
+// ellipsis changes what a message says, so those stay, and so do closing
+// quotes and brackets, keeping a dictated quotation or parenthetical paired.
 const TRAILING_PUNCTUATION: &[char] = &[
-    '.', ',', '!', '?', ';', ':', '\u{2026}', '\u{3002}', '\u{ff01}', '\u{ff1f}', '\u{3001}',
-    '\u{ff0c}', '\u{ff1b}', '\u{ff1a}',
+    '.', ',', ';', ':', '\u{3002}', '\u{3001}', '\u{ff0c}', '\u{ff1b}', '\u{ff1a}',
 ];
 
 fn remove_trailing_punctuation(text: &str) -> String {
     let body = text.trim_end();
     let trailing_whitespace = &text[body.len()..];
+    if body.ends_with("...") {
+        return text.to_string();
+    }
     let mut output = body.trim_end_matches(TRAILING_PUNCTUATION).to_string();
     output.push_str(trailing_whitespace);
     output
@@ -952,6 +1030,45 @@ fn invocation_context(
         browser_url: context.browser_url.as_ref().map(ToString::to_string),
         window_title: context.window_title.clone(),
     }
+}
+
+/// Extensions the script host loads, in any case, shared with the loader so
+/// every file it can import is one the watcher reloads.
+const SCRIPT_EXTENSIONS: [&str; 5] = ["ts", "js", "mjs", "mts", "json"];
+/// Extensions the script host erases types from, and the ones a TypeScript
+/// declaration file can have.
+const TYPESCRIPT_EXTENSIONS: [&str; 2] = ["ts", "mts"];
+
+/// `.ts, .js, .mjs, .mts, .json` for messages about what can be imported.
+fn script_extension_list() -> String {
+    SCRIPT_EXTENSIONS
+        .iter()
+        .map(|extension| format!(".{extension}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The last component's stem and lowercased extension, or None when it has no
+/// extension.
+fn script_name_parts(path: &Path) -> Option<(&str, String)> {
+    let name = path.file_name()?.to_str()?;
+    let (stem, extension) = name.rsplit_once('.')?;
+    Some((stem, extension.to_ascii_lowercase()))
+}
+
+/// Whether `path` names a file the script host loads, and so one the reload
+/// watcher tracks. Declaration files only describe the API, so editing one
+/// never needs a reload.
+fn is_script_file(path: &Path) -> bool {
+    let Some((stem, extension)) = script_name_parts(path) else {
+        return false;
+    };
+    if !SCRIPT_EXTENSIONS.contains(&extension.as_str()) {
+        return false;
+    }
+    let declaration = (stem.ends_with(".d") || stem.ends_with(".D"))
+        && TYPESCRIPT_EXTENSIONS.contains(&extension.as_str());
+    !declaration
 }
 
 fn workspace_fingerprint(root: &Path) -> u64 {
@@ -987,12 +1104,7 @@ fn workspace_fingerprint(root: &Path) -> u64 {
             }
             if metadata.is_dir() {
                 queue.push_back((path, depth + 1));
-            } else if metadata.is_file()
-                && matches!(
-                    path.extension().and_then(|value| value.to_str()),
-                    Some("ts" | "json")
-                )
-            {
+            } else if metadata.is_file() && is_script_file(&path) {
                 for byte in path.as_os_str().as_encoded_bytes() {
                     hash = hash
                         .wrapping_mul(1099511628211)
@@ -1030,9 +1142,55 @@ fn bounded_status_error(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::UNIX_EPOCH;
+    use std::sync::atomic::AtomicU64;
 
     mod host_apis;
+
+    /// A temp path no other test, nextest process, or later run shares.
+    fn unique_temp_dir(prefix: &str) -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let nanos = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("{prefix}-{}-{id}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn host_startup_discovers_a_config_without_selecting_a_transformation() {
+        for selected in [false, true] {
+            for configured in [false, true] {
+                assert!(!host_required(selected, configured, false), "policy wins");
+            }
+        }
+        assert!(!host_required(false, false, true));
+        assert!(
+            host_required(false, true, true),
+            "Set up discovers the new config"
+        );
+        assert!(
+            host_required(true, false, true),
+            "a missing selected script still reports its status"
+        );
+        assert!(host_required(true, true, true));
+
+        let mut processing = crate::app_settings::DictationProcessingSettings::default();
+        processing.default_mode.transformations =
+            builtin_transformation_ids().map(str::to_owned).collect();
+        assert!(!custom_transformations_selected(&processing));
+        processing.modes.push(crate::app_settings::DictationMode {
+            transformations: vec!["my-script".into()],
+            ..Default::default()
+        });
+        assert!(custom_transformations_selected(&processing));
+        processing.modes.clear();
+        processing
+            .default_mode
+            .transformations
+            .push("another-script".into());
+        assert!(custom_transformations_selected(&processing));
+    }
 
     #[test]
     fn transformation_context_names_its_source() {
@@ -1154,10 +1312,25 @@ mod tests {
             remove_trailing_punctuation("The quick, brown fox jumped over the lazy dog."),
             "The quick, brown fox jumped over the lazy dog"
         );
-        assert_eq!(remove_trailing_punctuation("Wait, what?!…"), "Wait, what");
         assert_eq!(remove_trailing_punctuation("好的。"), "好的");
         assert_eq!(remove_trailing_punctuation("你好："), "你好");
         assert_eq!(remove_trailing_punctuation("你好；"), "你好");
+    }
+
+    #[test]
+    fn no_trailing_punctuation_keeps_questions_exclamations_and_ellipses() {
+        for input in [
+            "Are you coming?",
+            "Ship it!",
+            "Wait, what?!",
+            "你好？",
+            "太好了！",
+            "Well…",
+            "Well...",
+        ] {
+            assert_eq!(remove_trailing_punctuation(input), input);
+        }
+        assert_eq!(remove_trailing_punctuation("Really?."), "Really?");
     }
 
     #[test]
@@ -1172,7 +1345,7 @@ mod tests {
         assert_eq!(remove_trailing_punctuation("Good dog. "), "Good dog ");
         assert_eq!(remove_trailing_punctuation("   "), "   ");
         assert_eq!(remove_trailing_punctuation(""), "");
-        assert_eq!(remove_trailing_punctuation("..."), "");
+        assert_eq!(remove_trailing_punctuation("..."), "...");
     }
 
     #[test]
@@ -1253,18 +1426,54 @@ mod tests {
             ]
         );
         assert_eq!(status.transformations[0].name, "Lowercase");
-        assert_eq!(status.transformations[2].name, "No trailing punctuation");
+        assert_eq!(status.transformations[2].name, "No final period");
+    }
+
+    #[test]
+    fn workspace_fingerprint_tracks_every_loaded_file_kind() {
+        let root = unique_temp_dir("hex-watch-kinds");
+        fs::create_dir_all(root.join("lib")).unwrap();
+        let watched = [
+            "hex.config.ts",
+            "spelling.js",
+            "lib/words.mjs",
+            "lib/types.mts",
+            "data.json",
+            "lib/upper.JS",
+            "lib/foo.d.js",
+        ];
+        for name in watched {
+            fs::write(root.join(name), "first").unwrap();
+        }
+        fs::write(root.join("notes.md"), "first").unwrap();
+        fs::write(root.join("hex.d.ts"), "first").unwrap();
+        fs::write(root.join("lib/x.d.mts"), "first").unwrap();
+        let mut fingerprint = workspace_fingerprint(&root);
+        for name in watched {
+            fs::write(root.join(name), "second").unwrap();
+            let next = workspace_fingerprint(&root);
+            assert_ne!(next, fingerprint, "editing {name} should reload");
+            fingerprint = next;
+        }
+        fs::write(root.join("lib/new.js"), "first").unwrap();
+        assert_ne!(
+            workspace_fingerprint(&root),
+            fingerprint,
+            "a new .js file should reload"
+        );
+        fingerprint = workspace_fingerprint(&root);
+        fs::write(root.join("notes.md"), "changed").unwrap();
+        fs::write(root.join("hex.d.ts"), "changed").unwrap();
+        fs::write(root.join("lib/x.d.mts"), "changed").unwrap();
+        assert_eq!(workspace_fingerprint(&root), fingerprint);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]
     #[test]
     fn workspace_fingerprint_does_not_follow_symlinks_or_excessive_depth() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("hex-watch-{unique}"));
-        let outside = std::env::temp_dir().join(format!("hex-watch-outside-{unique}.ts"));
+        let root = unique_temp_dir("hex-watch");
+        let outside = unique_temp_dir("hex-watch-outside").with_extension("ts");
         fs::create_dir_all(&root).unwrap();
         fs::write(&outside, "first").unwrap();
         std::os::unix::fs::symlink(&outside, root.join("linked.ts")).unwrap();
@@ -1286,11 +1495,7 @@ mod tests {
 
     #[test]
     fn status_snapshot_roundtrips_atomically() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("hex-status-{unique}"));
+        let root = unique_temp_dir("hex-status");
         let path = root.join("personal-commands.json");
         let status = StatusSnapshot {
             active_generation: Some(4),
@@ -1327,11 +1532,7 @@ mod tests {
 
     impl Harness {
         fn new(config: &str) -> Self {
-            let unique = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            let root = std::env::temp_dir().join(format!("hex-scripts-{unique}"));
+            let root = unique_temp_dir("hex-scripts");
             let workspace = root.join("hex");
             fs::create_dir_all(&workspace).unwrap();
             fs::write(workspace.join("hex.config.ts"), config).unwrap();
@@ -1344,6 +1545,7 @@ mod tests {
                 trust_file: Some(root.join("transform-trust.json")),
                 generation: 0,
                 loaded: None,
+                retry: Retry::default(),
                 status: StatusSnapshot::default(),
             };
             worker.reload();
@@ -1531,6 +1733,46 @@ export default defineHexConfig({
     }
 
     #[test]
+    fn a_load_that_runs_out_of_time_is_retried_with_backoff() {
+        let mut harness = Harness::new("for (;;) {}\nexport default {}\n");
+        assert!(script::is_timeout(&harness.error()), "{}", harness.error());
+        assert_eq!(harness.worker.status.host_state, HostState::Unavailable);
+        assert_eq!(harness.worker.retry.attempts, 1);
+        let due = harness
+            .worker
+            .retry
+            .at
+            .expect("a timed-out load is retried");
+        assert!(due <= Instant::now() + LOAD_RETRY_DELAYS[0]);
+
+        // Each further timeout waits longer, and the retries stop after the last delay.
+        let error = harness.error();
+        for attempt in 2..=LOAD_RETRY_DELAYS.len() {
+            harness.worker.reject(&error);
+            assert_eq!(harness.worker.retry.attempts, attempt);
+            assert!(harness.worker.retry.at.is_some());
+        }
+        harness.worker.reject(&error);
+        assert_eq!(harness.worker.retry.at, None);
+
+        // An error in the config itself waits for an edit.
+        harness.worker.retry = Retry::default();
+        harness
+            .worker
+            .reject("SyntaxError: hex.config.ts:1:1: nope");
+        assert_eq!(harness.worker.retry.at, None);
+        assert!(!script::is_timeout("Error: timed out after 5 ms"));
+
+        // The retry loads the config once the system has time for it.
+        harness.worker.retry.at = Some(Instant::now());
+        harness.write(r#"export default { transformations: { echo: { name: "Echo", transform: (t) => t } } }"#);
+        assert_eq!(harness.worker.status.host_state, HostState::Active);
+        assert_eq!(harness.worker.retry.at, None);
+        assert_eq!(harness.worker.retry.attempts, 0);
+        assert_eq!(harness.transform(&["echo"], "back").unwrap(), "back");
+    }
+
+    #[test]
     fn load_errors_name_the_file_line_and_column_and_keep_the_last_good_config() {
         let mut harness = Harness::new(
             r#"export default { transformations: { echo: { name: "Echo", transform: (t) => t } } }"#,
@@ -1640,6 +1882,24 @@ export default defineHexConfig({
         );
         assert_eq!(harness.transform(&["shout"], "hi").unwrap(), "HI!");
 
+        fs::write(
+            workspace.join("lib/plain.js"),
+            "export const yell = (text) => text.toUpperCase()\n",
+        )
+        .unwrap();
+        harness.write(
+            "import { yell } from \"./lib/plain.js\"\nexport default { transformations: { yell: { name: \"Yell\", transform: yell } } }\n",
+        );
+        assert_eq!(harness.transform(&["yell"], "hi").unwrap(), "HI");
+
+        fs::write(workspace.join("notes.txt"), "export const x = 1\n").unwrap();
+        harness.write("import { x } from \"./notes.txt\"\nexport default {}\n");
+        assert!(
+            harness.error().contains("./notes.txt"),
+            "a .txt import loaded as JavaScript: {}",
+            harness.error()
+        );
+
         for import in [
             "node:fs",
             "effect",
@@ -1663,11 +1923,7 @@ export default defineHexConfig({
 
     #[test]
     fn initialization_writes_typings_and_a_starter_config_but_keeps_the_users() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let workspace = std::env::temp_dir().join(format!("hex-init-{unique}"));
+        let workspace = unique_temp_dir("hex-init");
         initialize_workspace_at(&workspace).unwrap();
         assert!(
             check_workspace_at(&workspace)

@@ -31,15 +31,36 @@ pub(crate) enum Request<'a> {
     },
 }
 
+impl Request<'_> {
+    /// The model this request asks for, which a failed generation's
+    /// observation names.
+    pub(super) fn requested(&self) -> Option<Model> {
+        match self {
+            Self::OpenCode { model, .. } => model.cloned(),
+            Self::Antigravity { model, .. } => Some(antigravity_model(model)),
+        }
+    }
+}
+
+/// An Antigravity model as a processing observation names it.
+fn antigravity_model(id: &str) -> Model {
+    Model {
+        provider: "antigravity".into(),
+        id: id.into(),
+        variant: None,
+    }
+}
+
 pub(super) fn request<'a>(
     profile: &'a Profile,
     transcript: &'a str,
     context: &ContextSnapshot,
     vocabulary: &[VocabularyEntry],
+    source: Source,
 ) -> Request<'a> {
     match profile.rewrite.provider {
         RewriteProvider::OpenCode => Request::OpenCode {
-            prompt: prompt(profile, transcript, context, vocabulary),
+            prompt: prompt(profile, transcript, context, vocabulary, source),
             model: profile.model.as_ref(),
         },
         RewriteProvider::Antigravity => Request::Antigravity {
@@ -54,14 +75,14 @@ pub(super) fn generate(
     request: Request<'_>,
     timeout: Duration,
     cancel: &AtomicBool,
-) -> Result<String> {
+) -> Result<Generated> {
     let lock = crate::policy::Lock::OpenCodeProcessing;
     if crate::policy::Policy::current().locks(lock) {
         return Err(eyre!(lock.refusal()));
     }
     match request {
         Request::OpenCode { prompt, model } => {
-            generate_cancellable(&prompt, model, timeout, cancel).map(|generated| generated.text)
+            generate_cancellable(&prompt, model, timeout, cancel)
         }
         Request::Antigravity {
             model,
@@ -75,7 +96,12 @@ pub(super) fn generate(
                     crate::desktop::i18n::tr("Turn on Antigravity rewriting in Labs")
                 ));
             }
-            crate::antigravity::generate(model, &instructions, transcript, timeout, cancel)
+            crate::antigravity::generate(model, &instructions, transcript, timeout, cancel).map(
+                |text| Generated {
+                    text,
+                    model: Some(antigravity_model(model)),
+                },
+            )
         }
     }
 }
@@ -84,6 +110,13 @@ pub(super) fn generate(
 mod tests {
     use super::*;
     use crate::app_settings::{RewriteLanguage, TextReplacement};
+
+    fn generated(text: &str) -> Result<Generated> {
+        Ok(Generated {
+            text: text.into(),
+            model: None,
+        })
+    }
 
     fn profile(provider: RewriteProvider) -> Profile {
         Profile::configured(
@@ -108,7 +141,7 @@ mod tests {
     fn provider_selection_keeps_the_two_model_choices_independent() {
         let context = ContextSnapshot::default();
         let ag = profile(RewriteProvider::Antigravity);
-        match request(&ag, "привет", &context, &[]) {
+        match request(&ag, "привет", &context, &[], Source::Dictation) {
             Request::Antigravity {
                 model,
                 transcript,
@@ -121,7 +154,7 @@ mod tests {
             _ => panic!("must use Antigravity"),
         }
         let oc = profile(RewriteProvider::OpenCode);
-        match request(&oc, "привет", &context, &[]) {
+        match request(&oc, "привет", &context, &[], Source::Dictation) {
             Request::OpenCode { model, .. } => assert_eq!(model.unwrap().id, "saved-model"),
             _ => panic!("must use OpenCode"),
         }
@@ -150,7 +183,7 @@ mod tests {
             false,
             |request, _, _| {
                 assert!(matches!(request, Request::OpenCode { .. }));
-                Ok("Привет!".into())
+                generated("Привет!")
             },
         );
         assert_eq!(processed.text, "Привет!");
@@ -162,7 +195,7 @@ mod tests {
             Err(eyre!("request failed")),
             Err(eyre!("request timed out")),
             Err(eyre!("request cancelled")),
-            Ok("  ".into()),
+            generated("  "),
         ] {
             let processed = Profiles::new(profile(RewriteProvider::Antigravity)).process_using(
                 "превет",
@@ -191,7 +224,7 @@ mod tests {
             &AtomicBool::new(false),
             Source::TypedText,
             true,
-            |_, _, _| Ok("1 2".into()),
+            |_, _, _| generated("1 2"),
         );
         assert_eq!(processed.text, "1 2");
         assert!(PUNCTUATE.contains("Russian and Kazakh"));

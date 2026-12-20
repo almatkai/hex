@@ -206,7 +206,7 @@ pub(super) fn mode_call(p: Paint, s: &Onboard) -> Option<El> {
         .shadow(6.0, 26.0, k.c.bg_accent.alpha(0.6))
         .child(icon(&glyphs::MIC, 26.0).key("glyph").color(ink))
         .child(
-            text("VOICE-FIRST MODE".to_string())
+            text(tr("Voice-first mode").to_uppercase())
                 .key("copy")
                 .font(TextStyle::new(30.0, 900.0).lh(34.0).tracking(-0.5))
                 .color(ink),
@@ -233,14 +233,14 @@ pub(super) fn mode_chip(p: Paint, voice: bool) -> El {
     let (glyph, copy, fill, ink) = if voice {
         (
             &glyphs::MIC,
-            "Voice-first mode",
+            tr("Voice-first mode"),
             k.c.bg_accent,
             k.c.submit_fg,
         )
     } else {
         (
             &glyphs::KEYBOARD,
-            "Keyboard mode",
+            tr("Keyboard mode"),
             k.c.surface_raised,
             p.muted(),
         )
@@ -325,9 +325,21 @@ pub(super) fn laptop_deck(p: Paint) -> El {
 mod tests {
     use super::*;
 
+    use crate::rune_ui::onboarding_kit::scene_script;
+
+    /// A small scene with one autocorrect, for the camera's slow motion: the
+    /// shipping scene fixes its typos by hand instead.
+    fn autocorrected() -> Onboard {
+        const SRC: &str = "title Room\nboss Jay coral\nJay: so?\nstart\ncareful So sorry for the inconvience\nautocorrect inconvience -> inconvenience\nsend\nend removed\nwith\nhex Yes, on my way.\nscore {hex}\ntyped {secs}\n";
+        let script: &'static Script = Box::leak(Box::new(scene_script::parse(SRC).unwrap()));
+        let mut s = Onboard::new(Flow::Versus);
+        s.scene = Scene::play(&s.timing, script);
+        s
+    }
+
     #[test]
     fn autocorrect_pushes_in_hits_with_a_shake_and_pulls_back_out() {
-        let s = Onboard::new(Flow::Versus);
+        let s = autocorrected();
         let &(from, to) = s.scene.slows().first().expect("autocorrect slows time");
         let hit = s.scene.slams().next().expect("and hits");
         assert_eq!(camera(&s, from - 0.1), (1.0, [0.0, 0.0]));

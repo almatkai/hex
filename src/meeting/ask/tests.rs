@@ -75,6 +75,7 @@ fn long_meeting_ask_selects_relevant_chunks_in_time_order_with_a_hard_budget() {
     let mut meeting = meeting();
     meeting.entries = (0..500)
         .map(|i| TranscriptEntry {
+            speaker: None,
             source: MeetingSource::System,
             start_ms: i * 10_000,
             end_ms: i * 10_000 + 1_000,
@@ -103,6 +104,7 @@ fn long_meeting_ask_selects_relevant_chunks_in_time_order_with_a_hard_budget() {
 fn meeting_ask_bounds_unicode_pathological_words_notes_and_questions() {
     let mut meeting = meeting();
     meeting.entries = vec![TranscriptEntry {
+        speaker: None,
         source: MeetingSource::Microphone,
         start_ms: 0,
         end_ms: 1_000,
@@ -131,6 +133,7 @@ fn meeting_ask_without_lexical_hits_samples_the_meeting_instead_of_only_the_open
     let mut meeting = meeting();
     meeting.entries = (0..500)
         .map(|i| TranscriptEntry {
+            speaker: None,
             source: MeetingSource::System,
             start_ms: i * 10_000,
             end_ms: i * 10_000 + 1_000,

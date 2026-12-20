@@ -99,9 +99,11 @@ fn remote_http_gate_auth_revocation_and_pairing_limits() {
         dictations: dictation::Dictations::new(None),
         streams: Arc::default(),
         stream_engine: Arc::new(crate::transcription::stream::shared_engine),
+        serves_streams: true,
         meeting_events: meeting_events::Source::default(),
         processing: Processing::default(),
         timestamps: Timestamps::default(),
+        stream_threads: Mutex::default(),
     };
     let state = Arc::new(State::new());
     let mut devices = Devices::load(directory.join("devices.json")).unwrap();
@@ -121,6 +123,7 @@ fn remote_http_gate_auth_revocation_and_pairing_limits() {
         let request = HttpRequest {
             method: method.into(),
             path: path.into(),
+            host: Some("100.64.0.1:8787".into()),
             authorization: Some(format!("Bearer {token}")),
             dictation_token: None,
             stream_token: None,

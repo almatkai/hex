@@ -15,6 +15,13 @@ pub(super) struct RemotePane {
     qr: Option<rune::Pixels>,
 }
 
+impl RemotePane {
+    /// Whether a pairing code is showing, with its Pairing payload row.
+    pub(super) fn pairing(&self) -> bool {
+        self.payload.is_some()
+    }
+}
+
 fn ask(ui: &mut Ui, command: Command) {
     if ui.is_fixture() || ui.remote.pending.is_some() {
         return;
@@ -118,7 +125,7 @@ pub(super) fn pane(ui: &Ui, p: Paint) -> El {
         ),
     ];
     let mut content =
-        page("remote-content").child(section(p, "listener", tr("Remote dictation"), rows));
+        page(p, "remote-content").child(section(p, "listener", tr("Remote dictation"), rows));
     if cfg!(target_os = "windows") {
         content = content.child(note("firewall", tr("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall."), p.muted()));
     }
@@ -156,12 +163,13 @@ pub(super) fn pane(ui: &Ui, p: Paint) -> El {
         content = content.child(note("result", result, p.muted()));
     }
     let mut devices = Vec::new();
-    for device in &snapshot.devices {
+    for (index, device) in snapshot.devices.iter().enumerate() {
         let id = device.id.clone();
         let confirm = ui.remote.confirm.as_ref() == Some(&id);
+        // Keyed by position: a device id is the phone's, not one of ours.
         devices.push(setting_row(
             p,
-            &device.id,
+            &format!("paired-device{index}"),
             &device.name,
             Some(&device.id),
             button(

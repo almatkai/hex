@@ -53,6 +53,18 @@ pub fn models_dir() -> Result<PathBuf> {
     machine_local(&MODELS, "models")
 }
 
+/// Where Hex Annotate writes new `.hexannotation` packages by default:
+/// `<support>/annotations`, except on Windows without an explicit
+/// `HEX_APPLICATION_SUPPORT_DIR`, where `%LOCALAPPDATA%\hex\annotations` keeps
+/// large screen-recording media out of Roaming Profiles.
+pub fn annotations_dir() -> Result<PathBuf> {
+    let roaming = support_dir()?.join("annotations");
+    Ok(match local_support_dir() {
+        Some(local) => move_once(&roaming, &local.join("annotations")),
+        None => roaming,
+    })
+}
+
 /// `name` in the support folder, except on Windows, where logs and models
 /// belong to this computer: `%LOCALAPPDATA%\hex`, not the Roaming
 /// `%APPDATA%\hex`, which managed networks copy to a server at every sign-in.
@@ -131,8 +143,9 @@ fn tighten(path: &Path, mode: u32) {
 }
 
 /// Creates the logs directory, appends process diagnostics to `process.log`
-/// alongside stderr, installs the global tracing subscriber, and routes Ctrl-C
-/// to `shutdown`. Returns the logs directory.
+/// alongside stderr, installs the global tracing subscriber, keeps the logs
+/// bounded (`desktop::log_trim`), and routes Ctrl-C to `shutdown`. Returns the
+/// logs directory.
 pub fn init_process_logging(shutdown: &'static AtomicBool) -> Result<PathBuf> {
     let log_dir = logs_dir()?;
     create_private_dir(&log_dir)?;
@@ -144,6 +157,7 @@ pub fn init_process_logging(shutdown: &'static AtomicBool) -> Result<PathBuf> {
         .with_writer(std::io::stderr.and(Mutex::new(process_log)))
         .init();
     log_panics();
+    crate::desktop::log_trim::start(&log_dir);
     ctrlc::set_handler(|| shutdown.store(true, Ordering::Relaxed))?;
     Ok(log_dir)
 }
@@ -181,6 +195,13 @@ pub fn transform_trust_file() -> Result<PathBuf> {
     Ok(support_dir()?.join("transform-trust.json"))
 }
 
+/// Bounded local confusion-pair counts for Labs › Learn from corrections,
+/// stored owner-only beside settings rather than inside `settings.json`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn correction_pairs_file() -> Result<PathBuf> {
+    Ok(support_dir()?.join("correction-pairs.json"))
+}
+
 pub fn personal_commands_workspace() -> Result<PathBuf> {
     user_config_dir()
 }
@@ -214,27 +235,70 @@ pub fn data_dir() -> Option<PathBuf> {
     dirs::data_dir()
 }
 
-/// The Desktop folder (Labs › Screenshots saves there by default):
-/// `dirs::desktop_dir`, else `Desktop` in the home folder.
-pub fn desktop_dir() -> PathBuf {
-    dirs::desktop_dir()
-        .or_else(|| home_dir().map(|home| home.join("Desktop")))
-        .unwrap_or_else(|| PathBuf::from("Desktop"))
+/// The Pictures folder: `dirs::picture_dir`, else `Pictures` in the home
+/// folder, and in a redirected Windows profile `Pictures` in that profile.
+pub fn pictures_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(profile) = redirected_profile() {
+        return profile.join("Pictures");
+    }
+    dirs::picture_dir()
+        .or_else(|| home_dir().map(|home| home.join("Pictures")))
+        .unwrap_or_else(|| PathBuf::from("Pictures"))
+}
+
+/// Where Labs › Screenshots saves by default: `<Pictures>/Hex`
+/// (`~/Pictures/Hex` on macOS).
+pub fn screenshots_dir() -> PathBuf {
+    pictures_dir().join("Hex")
+}
+
+/// The Windows profile `USERPROFILE` names, when it is not the signed-in
+/// user's own: a copy of Hex launched with another profile folder (an
+/// isolated benchmark) keeps that profile's folders in use.
+#[cfg(windows)]
+fn redirected_profile() -> Option<PathBuf> {
+    let profile = home_dir()?;
+    let own = dirs::home_dir()?;
+    let name = |path: &Path| {
+        path.to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_string()
+    };
+    (!name(&profile).eq_ignore_ascii_case(&name(&own))).then_some(profile)
 }
 
 /// The Documents folder: `dirs::document_dir`, or `Documents` in a Windows
 /// profile `USERPROFILE` points to that is not the signed-in user's own.
 pub fn document_dir() -> Option<PathBuf> {
     #[cfg(windows)]
-    if let (Some(profile), Some(own)) = (home_dir(), dirs::home_dir())
-        && !profile
-            .to_string_lossy()
-            .trim_end_matches(['\\', '/'])
-            .eq_ignore_ascii_case(own.to_string_lossy().trim_end_matches(['\\', '/']))
-    {
+    if let Some(profile) = redirected_profile() {
         return Some(profile.join("Documents"));
     }
     dirs::document_dir()
+}
+
+/// The Downloads folder (Labs › Transcribe dropped audio saves there when a
+/// dropped file's own folder can't take its transcript): `dirs::download_dir`,
+/// else `Downloads` in the home folder, and in a redirected Windows profile
+/// `Downloads` in that profile.
+pub fn downloads_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(profile) = redirected_profile() {
+        return Some(profile.join("Downloads"));
+    }
+    dirs::download_dir().or_else(|| home_dir().map(|home| home.join("Downloads")))
+}
+
+/// The Audio folder (the file dialog for Labs › Transcribe dropped audio
+/// starts there): `dirs::audio_dir`, or `Music` in a redirected Windows
+/// profile.
+pub fn audio_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(profile) = redirected_profile() {
+        return Some(profile.join("Music"));
+    }
+    dirs::audio_dir()
 }
 
 fn user_config_dir_in(home: &std::path::Path, test_build: bool) -> PathBuf {
@@ -309,6 +373,19 @@ mod tests {
         assert_eq!(
             user_config_dir_in(home, true),
             home.join(".config").join("hex-test")
+        );
+    }
+
+    #[test]
+    fn default_screenshots_folder_lives_under_pictures_hex() {
+        let dir = screenshots_dir();
+        assert_eq!(dir, pictures_dir().join("Hex"));
+        assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some("Hex"));
+        assert_ne!(
+            dir.file_name().and_then(|n| n.to_str()),
+            Some("Desktop"),
+            "{}",
+            dir.display()
         );
     }
 }
