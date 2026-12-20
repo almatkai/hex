@@ -1862,7 +1862,7 @@ Settings > Sounds (next to Sound volume)                    // dictate.sound-set
 │   ├── Any playback -> Stops the one before it (20 ms fade)
 │   ├── Sound volume -> Plays at it; Off plays nothing, the HUD still shows
 │   └── Close / Escape / scrim / leaving the pane -> Stops playback
-├── hex settings set sound_theme <signature|classic|click|soft|wood|analog|thock>
+├── hex settings set sound_theme <signature|classic|click|soft|wood|analog|thock|deep_bubble>
 └── Every set -> Same loudness per sound at a given volume
 ```
 
@@ -1893,7 +1893,10 @@ mechanical keyboard key, from the team's vote on the start sound (its winner,
 an ElevenLabs take kept in `scripts/sounds/thock/`): start is the press, stop
 the same key's upstroke, error two keys at once,
 twice, and success a run of keys up to a full press; it has no done sound
-because the stop already says it. Classic is the
+because the stop already says it. Deep bubble (2026-12-20, picked from two
+rounds of candidates) is low, round underwater bubbles: a sine whose pitch
+glides, rising for start (two bubbles, 130 ms), done and success and sinking
+for stop, cancel and error. Classic is the
 sounds Hex played before the signature set (start clicks, stop swish),
 restored from git; it has no done tone, errors play macOS Basso as they
 did, and onboarding success plays its stop sound (the other sets have their own).

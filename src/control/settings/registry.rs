@@ -158,6 +158,7 @@ pub(super) const KEYS: &[Key] = &[
             "wood",
             "analog",
             "thock",
+            "deep_bubble",
         ]),
         "Which sounds play; classic (Classic keys) is the default, signature selects Kalimba, rise_and_fall plays only with labs.rise_and_fall_sounds on",
     ),

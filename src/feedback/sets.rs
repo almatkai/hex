@@ -25,7 +25,7 @@ const CLASSIC_ERROR: Option<&[u8]> = if cfg!(target_os = "macos") {
 };
 
 /// Indexed by the stable `SoundSet` discriminant, not its picker position.
-pub(super) const BUNDLED_SETS: [BundledSet; 8] = [
+pub(super) const BUNDLED_SETS: [BundledSet; 9] = [
     synthesized_set!("signature"),
     BundledSet {
         start: bundled_sound!("classic", "start"),
@@ -57,6 +57,7 @@ pub(super) const BUNDLED_SETS: [BundledSet; 8] = [
         error: CLASSIC_ERROR,
         success: None,
     },
+    synthesized_set!("deep_bubble"),
 ];
 
 /// One set, decoded.

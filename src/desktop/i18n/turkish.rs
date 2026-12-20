@@ -766,6 +766,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Warm, rounded blips", "Sıcak, yumuşak bipler"),
     ("Soft marimba and hollow wood blocks", "Yumuşak marimba ve oyuk ahşap bloklar"),
     ("A deep, creamy keyboard key", "Derin, kremsi bir klavye tuşu"),
+    ("Deep bubble", "Derin baloncuk"),
+    ("Low, round bubbles that rise and sink", "Yükselip alçalan pes, yuvarlak baloncuklar"),
     ("A mellow analogue synth", "Yumuşak bir analog synth"),
     ("Start", "Başlat"),
     ("Error", "Hata"),

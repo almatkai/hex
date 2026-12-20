@@ -664,6 +664,8 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Warm, rounded blips", ["Ciepłe, zaokrąglone piknięcia", "温暖圆润的短音", "温かく丸みのあるブリップ音", "Warme, runde Blips", "Pitidos cálidos y redondos", "Теплі, округлі сигнали"]),
     ("Soft marimba and hollow wood blocks", ["Miękka marimba i puste drewniane klocki", "柔和的马林巴与空心木鱼", "柔らかなマリンバと中空のウッドブロック", "Sanfte Marimba und hohle Holzblöcke", "Marimba suave y bloques de madera huecos", "М’яка марімба й порожнисті дерев’яні бруски"]),
     ("A deep, creamy keyboard key", ["Głęboki, kremowy klawisz", "低沉圆润的键盘按键", "深くまろやかなキーボードのキー", "Eine tiefe, cremige Tastaturtaste", "Una tecla de teclado grave y cremosa", "Глибока, оксамитова клавіша"]),
+    ("Deep bubble", ["Głęboka bańka", "深沉气泡", "ディープバブル", "Tiefe Blase", "Burbuja grave", "Глибока бульбашка"]),
+    ("Low, round bubbles that rise and sink", ["Niskie, okrągłe bańki, które wznoszą się i opadają", "低沉圆润、时升时沉的气泡", "浮かんでは沈む、低く丸い泡", "Tiefe, runde Blasen, die steigen und sinken", "Burbujas graves y redondas que suben y bajan", "Низькі, округлі бульбашки, що здіймаються й опускаються"]),
     ("A mellow analogue synth", ["Łagodny syntezator analogowy", "柔和的模拟合成器", "まろやかなアナログシンセ", "Ein sanfter Analog-Synth", "Un sintetizador analógico suave", "Лагідний аналоговий синтезатор"]),
     ("Start", ["Start", "开始", "開始", "Start", "Inicio", "Початок"]),
     ("Error", ["Błąd", "错误", "エラー", "Fehler", "Error", "Помилка"]),

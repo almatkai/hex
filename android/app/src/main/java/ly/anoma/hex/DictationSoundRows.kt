@@ -15,6 +15,7 @@ internal val SoundSet.label get() = when (this) {
     SoundSet.Wood -> R.string.sound_set_wood
     SoundSet.Analog -> R.string.sound_set_analog
     SoundSet.Thock -> R.string.sound_set_thock
+    SoundSet.DeepBubble -> R.string.sound_set_deep_bubble
 }
 
 /** What a set sounds like, as desktop Hex's sound picker says. */
@@ -26,6 +27,7 @@ private val SoundSet.character get() = when (this) {
     SoundSet.Wood -> R.string.sound_set_wood_detail
     SoundSet.Analog -> R.string.sound_set_analog_detail
     SoundSet.Thock -> R.string.sound_set_thock_detail
+    SoundSet.DeepBubble -> R.string.sound_set_deep_bubble_detail
 }
 
 /** Labs › Dictation sounds and, while it is on, its Sound row. Off frees the loaded sounds. */
@@ -41,7 +43,7 @@ private val SoundSet.character get() = when (this) {
     }
 }
 
-/** The Sound page: desktop Hex's seven sets in its order. A tap chooses the set and plays a short dictation in it, and
+/** The Sound page: desktop Hex's sets in its order. A tap chooses the set and plays a short dictation in it, and
  * the page stays open to try another, as desktop's picker does. */
 @Composable internal fun SoundSetPage(chosen: SoundSet, choose: (SoundSet) -> Unit) {
     val context = LocalContext.current

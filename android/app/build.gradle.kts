@@ -49,7 +49,7 @@ val prepareSpeechModel by tasks.registering {
 // dictation sounds of each set only (none of the onboarding sounds), as assets/sounds/<set>/<sound>.wav.
 val soundAssets = layout.buildDirectory.dir("generated/sounds/assets")
 val prepareDictationSounds by tasks.registering(Sync::class) {
-    val sets = listOf("classic", "signature", "click", "soft", "wood", "analog", "thock")
+    val sets = listOf("classic", "signature", "click", "soft", "wood", "analog", "thock", "deep_bubble")
     val sounds = listOf("start", "stop", "done", "cancel", "error")
     from(rootProject.file("../resources/audio/sounds")) {
         sets.forEach { set -> sounds.forEach { include("$set/$it.wav") } }
