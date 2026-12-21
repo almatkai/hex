@@ -435,6 +435,8 @@
     <string name="sound_set_analog_detail">A mellow analogue synth</string>
     <string name="sound_set_thock">Thock</string>
     <string name="sound_set_thock_detail">A deep, creamy keyboard key</string>
+    <string name="sound_set_deep_bubble">Deep bubble</string>
+    <string name="sound_set_deep_bubble_detail">Low, round bubbles that rise and sink</string>
     <string name="quick_tile">Hex dictation</string>
     <string name="quick_hint">Speak, then tap Finish dictation</string>
     <string name="quick_copied">Copied. Paste it where you were typing.</string>

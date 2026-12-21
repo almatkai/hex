@@ -26,6 +26,10 @@ Each set is a folder of start, stop, done, cancel, error and success WAVs:
   filter, in F major.
 - thock: one mechanical keyboard key, cut from the team vote's winning start
   sound, an ElevenLabs take kept in scripts/sounds/thock/; no done sound.
+- deep_bubble: low, round underwater bubbles that rise and sink.
+
+`uv run scripts/sounds/synth.py deep_bubble` rewrites only the sets named;
+classic and onboarding are written only when nothing is named.
 
 Every synthesized sound is 48 kHz mono 16-bit, starts on its first sample (no
 leading silence), begins and ends at zero with raised-cosine edges, and is
@@ -480,8 +484,45 @@ def thock():
     }
 
 
+# ---------------------------------------------------------------- deep bubble
+
+def bloop(f0, f1, dur, tau, sweep=0.03, amp=1.0):
+    """A round underwater bubble: a sine whose pitch glides from f0 and
+    settles on f1 over about `sweep`, with a faint octave that fades first."""
+    t = t_axis(dur)
+    f = f1 + (f0 - f1) * np.exp(-t / sweep)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(phase) + 0.08 * np.sin(2 * phase) * np.exp(-t / (tau * 0.5))
+    return amp * x * np.exp(-t / tau) * attack(len(t), 2.0)
+
+
+def deep_bubble():
+    """Low, round bubbles, the favourite of the 2026-12 sound rounds: they
+    rise for start, done and success and sink for stop, cancel and error."""
+    s = {}
+    # Start: two low bubbles, each rising, the second higher.
+    s["start"] = mix([(0, 0.8 * bloop(260, 480, 0.075, 0.03, sweep=0.025)),
+                      (0.045, bloop(360, 680, 0.085, 0.033))], 0.13)
+    # Stop: the same two falling back.
+    s["stop"] = mix([(0, 0.85 * bloop(640, 400, 0.09, 0.035)), (0.06, bloop(480, 260, 0.16, 0.05))], 0.23)
+    # Done: one round bubble rising an octave, its octave above it.
+    s["done"] = mix([(0, bloop(400, 800, 0.26, 0.07, sweep=0.04)),
+                     (0.012, 0.35 * bloop(600, 1200, 0.24, 0.06, sweep=0.04))], 0.28)
+    # Cancel: two bubbles sinking lower than stop's.
+    s["cancel"] = mix([(0, 0.85 * bloop(520, 330, 0.08, 0.03)), (0.06, bloop(380, 220, 0.15, 0.045))], 0.22)
+    # Error: one low bubble twice, sagging, "uh-uh".
+    s["error"] = mix([(0, 0.85 * bloop(300, 230, 0.1, 0.035)), (0.11, bloop(290, 200, 0.14, 0.045))], 0.26)
+    # Success: bubbles rising faster and higher, surfacing in one big one.
+    ev = [(0.065 * i, (0.5 + 0.08 * i) * bloop(260 * 1.25 ** i, 480 * 1.25 ** i, 0.09, 0.03)) for i in range(4)]
+    land = 0.26
+    ev += [(land, bloop(420, 840, 0.6, 0.14, sweep=0.05)),
+           (land + 0.012, 0.35 * bloop(630, 1260, 0.55, 0.12, sweep=0.05))]
+    s["success"] = mix(ev, land + 0.6)
+    return s
+
+
 SETS = {"signature": signature, "click": click, "soft": soft, "rise_and_fall": rise_and_fall, "wood": wood,
-        "analog": analog, "thock": thock}
+        "analog": analog, "thock": thock, "deep_bubble": deep_bubble}
 
 # ---------------------------------------------------------------- onboarding
 
@@ -614,13 +655,22 @@ def write(path, sr, x):
 
 def main():
     global rng
+    import sys
+    only = sys.argv[1:]
+    unknown = set(only) - set(SETS)
+    if unknown:
+        raise SystemExit(f"no such set: {', '.join(sorted(unknown))}")
     for name, build in SETS.items():
+        if only and name not in only:
+            continue
         print(name)
         rng = np.random.default_rng(6)  # fixed seed per set: same noise every run
         folder = OUT / name
         folder.mkdir(parents=True, exist_ok=True)
         for key, x in build().items():
             write(folder / f"{key}.wav", SR, finish(x.astype(np.float64), TARGETS[key]))
+    if only:
+        return
     print("classic")
     folder = OUT / "classic"
     folder.mkdir(parents=True, exist_ok=True)

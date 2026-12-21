@@ -409,6 +409,8 @@
     <string name="sound_set_analog_detail">Yumuşak bir analog synth</string>
     <string name="sound_set_thock">Thock</string>
     <string name="sound_set_thock_detail">Derin, dolgun bir klavye tuşu</string>
+    <string name="sound_set_deep_bubble">Derin baloncuk</string>
+    <string name="sound_set_deep_bubble_detail">Yükselip alçalan pes, yuvarlak baloncuklar</string>
     <string name="quick_tile">Hex dikte</string>
     <string name="quick_hint">Konuşun, sonra Dikteyi bitir\'e dokunun</string>
     <string name="quick_copied">Kopyalandı. Yazdığınız yere yapıştırın.</string>

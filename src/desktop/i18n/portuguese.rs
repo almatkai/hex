@@ -791,6 +791,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Soft marimba and hollow wood blocks", "Marimba suave e blocos de madeira ocos"),
     ("A deep, creamy keyboard key", "Uma tecla de teclado grave e macia"),
     ("A mellow analogue synth", "Um sintetizador analógico suave"),
+    ("Deep bubble", "Bolha grave"),
+    ("Low, round bubbles that rise and sink", "Bolhas graves e redondas que sobem e descem"),
     ("Start", "Início"),
     ("Error", "Erro"),
     ("Play", "Tocar"),

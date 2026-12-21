@@ -766,6 +766,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Warm, rounded blips", "Meleg, kerek hangjelzések"),
     ("Soft marimba and hollow wood blocks", "Lágy marimba és üreges fadobok"),
     ("A deep, creamy keyboard key", "Mély, krémes billentyűhang"),
+    ("Deep bubble", "Mély buborék"),
+    ("Low, round bubbles that rise and sink", "Mély, kerek buborékok, amelyek emelkednek és süllyednek"),
     ("A mellow analogue synth", "Lágy analóg szintetizátor"),
     ("Start", "Indítás"),
     ("Error", "Hiba"),

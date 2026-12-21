@@ -623,11 +623,13 @@ pub enum SoundSet {
     /// with Classic's cancel and error and no done sound. Listed and played
     /// only while Labs › Rise and fall sounds is on; Classic plays instead.
     RiseAndFall = 7,
+    /// Low, round underwater bubbles that rise and sink.
+    DeepBubble = 8,
 }
 
 impl SoundSet {
     /// In picker order, not the numeric order used by the playback worker.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Classic,
         Self::Signature,
         Self::Click,
@@ -636,6 +638,7 @@ impl SoundSet {
         Self::Wood,
         Self::Analog,
         Self::Thock,
+        Self::DeepBubble,
     ];
 
     /// Whether the sound picker lists it and dictation plays it: every set
@@ -665,6 +668,7 @@ impl SoundSet {
             Self::Analog => "Warm synth",
             Self::Thock => "Thock",
             Self::RiseAndFall => "Rise and fall",
+            Self::DeepBubble => "Deep bubble",
         }
     }
 
@@ -679,6 +683,7 @@ impl SoundSet {
             Self::Analog => "A mellow analogue synth",
             Self::Thock => "A deep, creamy keyboard key",
             Self::RiseAndFall => "A rising start and a lower, falling stop",
+            Self::DeepBubble => "Low, round bubbles that rise and sink",
         }
     }
 

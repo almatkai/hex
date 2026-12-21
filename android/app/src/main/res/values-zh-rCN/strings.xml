@@ -398,6 +398,8 @@
     <string name="sound_set_analog_detail">醇厚的模拟合成器</string>
     <string name="sound_set_thock">Thock</string>
     <string name="sound_set_thock_detail">低沉绵密的键盘按键声</string>
+    <string name="sound_set_deep_bubble">深沉气泡</string>
+    <string name="sound_set_deep_bubble_detail">低沉圆润、时升时沉的气泡</string>
     <string name="quick_tile">Hex 听写</string>
     <string name="quick_hint">请说话，然后点按“完成听写”</string>
     <string name="quick_copied">已复制。请粘贴到你刚才输入的位置。</string>

@@ -11,7 +11,7 @@ import android.os.SystemClock
  * `resources/audio/sounds/<folder>`, packed as assets at build time. Classic and Thock have no done sound. */
 internal enum class SoundSet(val folder: String, val hasDone: Boolean) {
     Classic("classic", false), Signature("signature", true), Click("click", true), Soft("soft", true),
-    Wood("wood", true), Analog("analog", true), Thock("thock", false);
+    Wood("wood", true), Analog("analog", true), Thock("thock", false), DeepBubble("deep_bubble", true);
 
     companion object {
         /** Desktop Hex's default, Classic, for nothing saved or a name this build doesn't know. */
