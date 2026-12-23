@@ -13,13 +13,14 @@ use std::sync::Arc;
 use super::artifacts::{
     COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT, COHERE_LANGUAGES,
     FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_MULTILINGUAL_ARTIFACT, GIGAAM_MULTILINGUAL_MLX_ARTIFACT,
-    GIGAAM_V3_E2E_RNNT_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES,
+    GIGAAM_MULTILINGUAL_V2_ARTIFACT, GIGAAM_MULTILINGUAL_V2_LANGUAGES, GIGAAM_V3_E2E_RNNT_ARTIFACT,
+    GIGAAM_V4_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES,
     IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT,
-    NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT,
-    PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
-    PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
-    QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
-    WHISPER_ARTIFACT,
+    NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES,
+    NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
+    PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
+    PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT,
+    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -648,11 +649,62 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: true,
     },
     ModelDefinition {
+        id: TranscriptionModelId::NemotronUnified,
+        name: text("Nemotron Labs Unified ASR"),
+        // Measured on an Apple M5 Pro (Metal, Q8_0, 85 s over seven clips).
+        realtime: "~80x",
+        // LibriSpeech test-clean Q8_0, transcribe.cpp's published conversion
+        // benchmark (`model_benchmarks`; FLEURS English 4.74%, German 5.32%,
+        // against Nemotron 3.5's 7.91% and 10.39% in Hex's run).
+        word_error_rate: Some(1.69),
+        streams: true,
+        runtime: gguf(&NEMOTRON_UNIFIED_ARTIFACT),
+        languages: languages(PARAKEET_V3_LANGUAGES),
+        // Its prompt takes the language, and Auto leaves it to the model.
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmV4,
+        name: text("GigaAM v4"),
+        // Measured on an Apple M5 Pro (Metal, Q8_0, 85 s over seven clips);
+        // GigaAM v3 ran at 214x on the same run.
+        realtime: "~260x",
+        // FLEURS Russian test, transcribe.cpp's published conversion benchmark
+        // (`model_benchmarks`; English 4.92%). Hex has not measured it.
+        word_error_rate: Some(4.36),
+        streams: false,
+        runtime: gguf(&GIGAAM_V4_ARTIFACT),
+        languages: languages(&["ru", "en"]),
+        // No language input: it transcribes whichever of its two languages it
+        // hears, so Auto is offered though it reports no detection.
+        accepts_language_hint: false,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmMultilingualV2,
+        name: text("GigaAM Multilingual v2"),
+        // Measured on an Apple M5 Pro (Metal, Q8_0, 85 s over seven clips);
+        // the first GigaAM Multilingual ran at 116x on the same run.
+        realtime: "~77x",
+        // FLEURS Kazakh test, transcribe.cpp's published conversion benchmark
+        // (`model_benchmarks`; Russian 4.03%, English 4.52%).
+        word_error_rate: Some(4.79),
+        streams: false,
+        runtime: gguf(&GIGAAM_MULTILINGUAL_V2_ARTIFACT),
+        languages: languages(GIGAAM_MULTILINGUAL_V2_LANGUAGES),
+        // Its language table has an `auto` row, which a run with no hint uses
+        // (`has_auto_slot`).
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
         id: TranscriptionModelId::GigaAmV3,
         name: text("GigaAM v3"),
-        // On apollo's Vulkan GPU it ran 1.2 to 1.4 times as fast as Parakeet
-        // v3 (the FLEURS Russian test split, and a 10 s clip of it).
-        realtime: "~40x",
+        // Measured beside GigaAM v4 on an Apple M5 Pro (Metal, Q8_0). On
+        // apollo's Vulkan GPU it ran at ~40x, 1.2 to 1.4 times as fast as
+        // Parakeet v3 (the FLEURS Russian test split, and a 10 s clip of it).
+        realtime: "~214x",
         // FLEURS Russian test, Hex's run (`model_benchmarks`): Parakeet v3
         // scored 6.52% on the same run and Whisper large-v3-turbo 5.36%.
         word_error_rate: Some(5.37),
@@ -666,8 +718,9 @@ pub const MODELS: &[ModelDefinition] = &[
     ModelDefinition {
         id: TranscriptionModelId::GigaAmMultilingual,
         name: text("GigaAM Multilingual Large CTC"),
-        // Hex has not measured this model's speed or error rate.
-        realtime: "",
+        // Measured beside GigaAM Multilingual v2 on an Apple M5 Pro (Metal,
+        // Q8_0). Hex has not measured its error rate.
+        realtime: "~116x",
         word_error_rate: None,
         streams: false,
         runtime: gguf(&GIGAAM_MULTILINGUAL_ARTIFACT),

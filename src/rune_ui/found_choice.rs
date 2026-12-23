@@ -38,12 +38,12 @@ enum Entry<'a> {
 fn entries(ui: &Ui) -> Vec<Entry<'_>> {
     let recommendation = recommended(ui);
     use TranscriptionModelId::{
-        GigaAmMultilingual, GigaAmV3, ParakeetUnifiedEnglish, ParakeetV3, WhisperLargeV3Turbo,
+        GigaAmMultilingualV2, GigaAmV4, ParakeetUnifiedEnglish, ParakeetV3, WhisperLargeV3Turbo,
     };
     let mut catalog = vec![recommendation.model];
     for model in [
-        GigaAmMultilingual,
-        GigaAmV3,
+        GigaAmMultilingualV2,
+        GigaAmV4,
         WhisperLargeV3Turbo,
         ParakeetUnifiedEnglish,
         ParakeetV3,
@@ -86,6 +86,12 @@ fn languages(model: TranscriptionModelId) -> String {
         TranscriptionModelId::ParakeetV3 => tr("25 European languages").into(),
         TranscriptionModelId::GigaAmMultilingual => {
             tr("Russian, Kazakh, Kyrgyz, Uzbek and English, without punctuation").into()
+        }
+        TranscriptionModelId::GigaAmMultilingualV2 => {
+            tr("Kazakh, Russian, English and 18 more languages, with punctuation").into()
+        }
+        TranscriptionModelId::GigaAmV4 => {
+            tr("Russian and English, with punctuation. A small download").into()
         }
         TranscriptionModelId::GigaAmV3 => tr("Russian, with punctuation").into(),
         TranscriptionModelId::WhisperLargeV3Turbo => tr("Multilingual").into(),

@@ -2130,7 +2130,18 @@ mod tests {
         use crate::transcription::engine::{Offline, Source, TranscriptionEngine};
         use crate::transcription::{Transcriber, WarmTranscriber};
 
-        let selection = TranscriptionSelection::default();
+        // `HEX_STREAM_SELECTION=nemotron_unified:de` checks another streaming
+        // model than Unified English.
+        let selection = std::env::var("HEX_STREAM_SELECTION").map_or_else(
+            |_| TranscriptionSelection::default(),
+            |selection| {
+                let (model, language) = selection.split_once(':').unwrap();
+                TranscriptionSelection {
+                    model: model.parse().unwrap(),
+                    language: language.into(),
+                }
+            },
+        );
         let path = PathBuf::from(std::env::var("HEX_STREAM_MODEL").unwrap());
         let mut model = Parakeet::load_from(&path, false, Some(&selection)).unwrap();
         model

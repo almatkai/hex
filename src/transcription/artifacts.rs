@@ -9,6 +9,11 @@ pub(super) const PARAKEET_V3_LANGUAGES: &[&str] = &[
     "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
     "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk",
 ];
+/// The languages GigaAM Multilingual v2's file lists in its language table.
+pub(super) const GIGAAM_MULTILINGUAL_V2_LANGUAGES: &[&str] = &[
+    "ru", "en", "kk", "ky", "uz", "be", "fr", "es", "ba", "ka", "hy", "ro", "tk", "az", "tg", "de",
+    "it", "nl", "pl", "pt", "tt",
+];
 pub(super) const QWEN_LANGUAGES: &[&str] = &[
     "zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it", "ko", "ru", "th", "vi", "ja",
     "tr", "hi", "ms", "nl", "sv", "da", "fi", "pl", "cs", "fil", "fa", "el", "ro", "hu", "mk",
@@ -227,6 +232,46 @@ pub(super) const NEMOTRON_3_5_ASR_ARTIFACT: GgufArtifact = GgufArtifact {
     sha256: Cow::Borrowed("b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"),
     architecture: "parakeet",
     variant: Cow::Borrowed("nemotron-3.5-asr-streaming-0.6b"),
+};
+// NVIDIA's Nemotron Labs Unified ASR 0.6B (OpenMDW-1.1), the multilingual
+// Parakeet Unified: whole clips and buffered streaming from one checkpoint,
+// with the language as a prompt. handy-computer converted
+// nvidia/nemotron-labs-unified-asr-0.6b at 023ce90.
+pub(super) const NEMOTRON_UNIFIED_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("nemotron-labs-unified-asr-0.6b-Q8_0.gguf"),
+    stored_as: None,
+    revision: "b4e9896606dea32ab54d35ad8751e54864fb1af2",
+    repository: "handy-computer/nemotron-labs-unified-asr-0.6b-gguf",
+    bytes: 740_361_088,
+    sha256: Cow::Borrowed("53af479a0b724cf53a4c60931bac1808f5cee6d3c0fe52bbd29a310ad8fd662c"),
+    architecture: "parakeet",
+    variant: Cow::Borrowed("nemotron-labs-unified-asr-0.6b"),
+};
+// ai-sage's GigaAM v4 e2e RNN-T (MIT), Russian and English, cased and
+// punctuated. handy-computer converted ai-sage/GigaAM-v4 at 180301a.
+pub(super) const GIGAAM_V4_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("gigaam-v4-e2e-rnnt-Q8_0.gguf"),
+    stored_as: None,
+    revision: "442d9ac7b0e71f6db48ad8021600a51bf48509c8",
+    repository: "handy-computer/gigaam-v4-e2e-rnnt-gguf",
+    bytes: 255_076_352,
+    sha256: Cow::Borrowed("debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
+// ai-sage's GigaAM Multilingual v2 e2e RNN-T (MIT): 21 languages, cased and
+// punctuated, with an optional language prompt. handy-computer converted
+// ai-sage/GigaAM-Multilingual-v2 at c21483b. transcribe.cpp encodes longer
+// audio in overlapping 25-second windows itself.
+pub(super) const GIGAAM_MULTILINGUAL_V2_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf"),
+    stored_as: None,
+    revision: "900498822f139362454a97a487a9e9778ca57b01",
+    repository: "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+    bytes: 827_548_800,
+    sha256: Cow::Borrowed("7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt"),
 };
 // ai-sage's GigaAM v3 e2e RNN-T (MIT), Russian only, cased and punctuated.
 // Hex converted the `v3_e2e_rnnt` checkpoint that salute-developers/GigaAM

@@ -400,8 +400,8 @@ mod tests {
                 models::definition(models::recommended_selection(language).model).name
             );
             for model in [
-                M::GigaAmMultilingual,
-                M::GigaAmV3,
+                M::GigaAmMultilingualV2,
+                M::GigaAmV4,
                 M::WhisperLargeV3Turbo,
                 M::ParakeetUnifiedEnglish,
                 M::ParakeetV3,
@@ -436,8 +436,8 @@ mod tests {
     #[test]
     fn onboarding_downloads_the_catalog_row_picked_and_tracks_its_progress() {
         for model in [
-            M::GigaAmMultilingual,
-            M::GigaAmV3,
+            M::GigaAmMultilingualV2,
+            M::GigaAmV4,
             M::WhisperLargeV3Turbo,
             M::ParakeetV3,
         ] {

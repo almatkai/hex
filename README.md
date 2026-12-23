@@ -174,9 +174,11 @@ Settings' picker offers more, among others:
 - Whisper large-v3-turbo: almost any language, and it reads your vocabulary
 - Qwen3-ASR 0.6B: Chinese and 29 more, and it reads your vocabulary
 - Nemotron 3.5 ASR: writes while you talk, in 27 languages
+- Nemotron Labs Unified ASR: writes while you talk, in 25 European languages
+- GigaAM Multilingual v2: Kazakh, Russian, English and 18 more, with punctuation
+- GigaAM v4: Russian and English, with punctuation, a small download
 - Granite Speech 5.0: IBM's model, seven languages, with punctuation
-- one-language models: ivrit.ai Whisper for Hebrew, GigaAM v3 for Russian,
-  NB-Whisper for Norwegian, KB-Whisper for Swedish, QwenCleo-ASR for Egyptian
+- one-language models: ivrit.ai Whisper for Hebrew, NB-Whisper for Norwegian, KB-Whisper for Swedish, QwenCleo-ASR for Egyptian
   Arabic
 - more English models: Parakeet v2 and Underdog Bark 3.0
 

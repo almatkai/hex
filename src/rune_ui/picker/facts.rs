@@ -232,6 +232,11 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
         M::GigaAmMultilingual | M::GigaAmMultilingualMlx => {
             tr("Russian, Kazakh, Kyrgyz, Uzbek and English, without punctuation")
         }
+        M::NemotronUnified => tr("Writes while you talk, in 25 European languages"),
+        M::GigaAmV4 => tr("Russian and English, with punctuation. A small download"),
+        M::GigaAmMultilingualV2 => {
+            tr("Kazakh, Russian, English and 18 more languages, with punctuation")
+        }
         M::GigaAmV3 => tr("Russian, with punctuation. A small download"),
         M::NbWhisperMedium => tr("Whisper, tuned for Norwegian by its National Library"),
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),
