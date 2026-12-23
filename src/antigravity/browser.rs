@@ -2,22 +2,21 @@
 use color_eyre::eyre::{Result, eyre};
 #[cfg(windows)]
 pub(super) fn open(url: &str) -> Result<()> {
-    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-    use windows::core::PCWSTR;
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: the nul-terminated URL lives for the duration of ShellExecuteW;
+    // SAFETY: the nul-terminated verb and URL outlive the ShellExecuteW call;
     // the shell owns the browser launch and no process handle is retained.
     let result = unsafe {
         ShellExecuteW(
-            None,
-            windows::core::w!("open"),
-            PCWSTR(url.as_ptr()),
-            None,
-            None,
+            std::ptr::null_mut(),
+            windows_sys::w!("open"),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
             SW_SHOWNORMAL,
         )
     };
-    if result.0 as isize <= 32 {
+    if result as isize <= 32 {
         return Err(eyre!("Could not open Google sign-in in your browser"));
     }
     Ok(())
