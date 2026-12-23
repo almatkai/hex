@@ -180,6 +180,38 @@ const NEMOTRON_3_5_ASR_RECORD: BenchmarkRecord = BenchmarkRecord {
     hardware: Some("Radeon 8060S (Vulkan)"),
 };
 
+/// transcribe.cpp's published conversion benchmark for the Q8_0 file
+/// (`catalog/nemotron-labs-unified-asr-0.6b.json`): LibriSpeech test-clean
+/// in full, batch 8, no timestamps, the `en` hint. Not measured in Hex.
+const NEMOTRON_UNIFIED_RECORD: BenchmarkRecord = BenchmarkRecord {
+    value: 1.69,
+    source_revision: Some("88401d9c"),
+    ..PARAKEET_ULTRA_RECORD
+};
+
+/// transcribe.cpp's published conversion benchmark for the Q8_0 file
+/// (`catalog/gigaam-v4-e2e-rnnt.json`): the FLEURS Russian test in full,
+/// batch 8, no timestamps. Not measured in Hex.
+const GIGAAM_V4_RECORD: BenchmarkRecord = BenchmarkRecord {
+    value: 4.36,
+    language: "ru",
+    dataset: Some("FLEURS test"),
+    source_revision: Some("65364422"),
+    utterances: Some(775),
+    ..PARAKEET_ULTRA_RECORD
+};
+
+/// The same for GigaAM Multilingual v2
+/// (`catalog/gigaam-multilingual-v2-e2e-rnnt.json`) over the FLEURS Kazakh
+/// test, with the `kk` hint. Not measured in Hex.
+const GIGAAM_MULTILINGUAL_V2_RECORD: BenchmarkRecord = BenchmarkRecord {
+    value: 4.79,
+    language: "kk",
+    source_revision: Some("d704775e"),
+    utterances: Some(856),
+    ..GIGAAM_V4_RECORD
+};
+
 /// Hex's run of the same harness over the full FLEURS Russian test split
 /// on apollo (#952). Parakeet v3 scored 6.52% and Whisper large-v3-turbo
 /// (with `ru`) 5.36% on the same run; transcribe.cpp publishes 5.35%.
@@ -275,7 +307,10 @@ pub fn benchmark(model: &ModelDefinition) -> Option<BenchmarkRecord> {
         TranscriptionModelId::ParakeetUltra => Some(PARAKEET_ULTRA_RECORD),
         TranscriptionModelId::Orukeet => Some(ORUKEET_RECORD),
         TranscriptionModelId::Nemotron35Asr => Some(NEMOTRON_3_5_ASR_RECORD),
+        TranscriptionModelId::NemotronUnified => Some(NEMOTRON_UNIFIED_RECORD),
         TranscriptionModelId::GigaAmV3 => Some(GIGAAM_V3_RECORD),
+        TranscriptionModelId::GigaAmV4 => Some(GIGAAM_V4_RECORD),
+        TranscriptionModelId::GigaAmMultilingualV2 => Some(GIGAAM_MULTILINGUAL_V2_RECORD),
         TranscriptionModelId::NbWhisperMedium => Some(NB_WHISPER_MEDIUM_RECORD),
         TranscriptionModelId::KbWhisperMedium => Some(KB_WHISPER_MEDIUM_RECORD),
         TranscriptionModelId::CohereTranscribe2 => Some(COHERE_TRANSCRIBE_2_RECORD),

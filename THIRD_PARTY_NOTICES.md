@@ -295,6 +295,37 @@ and does not ship the weights.
 
 License: https://openmdw.ai/license/1-1/
 
+## Nemotron Labs Unified ASR
+
+NVIDIA's Nemotron Labs Unified ASR 0.6B (`nvidia/nemotron-labs-unified-asr-0.6b`),
+converted to GGUF and quantized by handy-computer. Open Model Development Weight
+License 1.1 (OpenMDW-1.1). Hex downloads
+`nemotron-labs-unified-asr-0.6b-Q8_0.gguf` from
+https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf/tree/b4e9896606dea32ab54d35ad8751e54864fb1af2
+and does not ship the weights.
+
+License: https://openmdw.ai/license/1-1/
+
+## GigaAM v4
+
+ai-sage's GigaAM v4 e2e RNN-T (`ai-sage/GigaAM-v4`), Russian and English,
+converted to GGUF and quantized by handy-computer. The MIT License. Hex downloads
+`gigaam-v4-e2e-rnnt-Q8_0.gguf` from
+https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/tree/442d9ac7b0e71f6db48ad8021600a51bf48509c8
+and does not ship the weights.
+
+License: https://opensource.org/license/mit
+
+## GigaAM Multilingual v2
+
+ai-sage's GigaAM Multilingual v2 e2e RNN-T (`ai-sage/GigaAM-Multilingual-v2`),
+21 languages, converted to GGUF and quantized by handy-computer. The MIT License. Hex downloads
+`gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf` from
+https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/tree/900498822f139362454a97a487a9e9778ca57b01
+and does not ship the weights.
+
+License: https://opensource.org/license/mit
+
 ## GigaAM v3
 
 ai-sage's GigaAM v3 e2e RNN-T (`ai-sage/GigaAM-v3`), Russian only, converted to

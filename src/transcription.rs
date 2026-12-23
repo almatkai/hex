@@ -268,10 +268,14 @@ pub(crate) fn trailing_silence_samples(model: Option<TranscriptionModelId>) -> u
 }
 
 /// Whether a live stream of `model` must end its text with closing sentence
-/// punctuation before it is trusted: Unified English's chunked decode drops
-/// the mark its whole-clip run keeps (issue 1933).
+/// punctuation before it is trusted: the chunked decode of the two Unified
+/// models drops the mark their whole-clip runs keep (issue 1933; Nemotron
+/// Unified did so on FLEURS English).
 pub(crate) fn requires_closing_mark(model: Option<TranscriptionModelId>) -> bool {
-    model == Some(TranscriptionModelId::ParakeetUnifiedEnglish)
+    matches!(
+        model,
+        Some(TranscriptionModelId::ParakeetUnifiedEnglish | TranscriptionModelId::NemotronUnified)
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -474,9 +478,12 @@ mod closing_mark_tests {
     use crate::transcription::models::{CustomModelId, TranscriptionModelId};
 
     #[test]
-    fn only_unified_english_streams_require_a_closing_mark() {
+    fn only_the_unified_models_streams_require_a_closing_mark() {
         assert!(requires_closing_mark(Some(
             TranscriptionModelId::ParakeetUnifiedEnglish
+        )));
+        assert!(requires_closing_mark(Some(
+            TranscriptionModelId::NemotronUnified
         )));
         assert!(!requires_closing_mark(None));
         assert!(!requires_closing_mark(Some(

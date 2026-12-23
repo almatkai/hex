@@ -1076,14 +1076,15 @@ mod tests {
         let index = found_choice::rows(&ui, ItemStatus::Todo)
             .iter()
             .position(|row| {
-                row.name == transcription_models::definition(TranscriptionModelId::GigaAmV3).name
+                row.name == transcription_models::definition(TranscriptionModelId::GigaAmV4).name
             })
             .unwrap();
         found_choice::pick(&mut ui, index);
         poll(&mut ui, &mut Tx::default());
         let s = ui.first_run.as_ref().unwrap();
-        assert_eq!(s.download.unwrap().language, Language::Other);
-        assert_eq!(s.live.as_ref().unwrap().choice.language, "ru");
+        // GigaAM v4 hears English too, so an English system keeps English.
+        assert_eq!(s.download.unwrap().language, Language::English);
+        assert_eq!(s.live.as_ref().unwrap().choice.language, "en");
     }
 
     #[test]

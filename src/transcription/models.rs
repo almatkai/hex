@@ -50,8 +50,11 @@ pub enum TranscriptionModelId {
     UnderdogBark3Clean,
     ParakeetUltra,
     Nemotron35Asr,
+    NemotronUnified,
     GigaAmV3,
+    GigaAmV4,
     GigaAmMultilingual,
+    GigaAmMultilingualV2,
     /// GigaAM Multilingual on MLX: decodes on every OS, available only on
     /// Apple Silicon builds with MLX and its Lab on.
     GigaAmMultilingualMlx,
@@ -95,8 +98,11 @@ impl TranscriptionModelId {
             Self::UnderdogBark3Clean => "underdog_bark_3_clean",
             Self::ParakeetUltra => "parakeet_ultra",
             Self::Nemotron35Asr => "nemotron_3_5_asr",
+            Self::NemotronUnified => "nemotron_unified",
             Self::GigaAmV3 => "gigaam_v3",
+            Self::GigaAmV4 => "gigaam_v4",
             Self::GigaAmMultilingual => "gigaam_multilingual",
+            Self::GigaAmMultilingualV2 => "gigaam_multilingual_v2",
             Self::GigaAmMultilingualMlx => "gigaam_multilingual_mlx",
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
@@ -143,7 +149,10 @@ impl FromStr for TranscriptionModelId {
             "underdog_bark_3_clean" => Ok(Self::UnderdogBark3Clean),
             "parakeet_ultra" => Ok(Self::ParakeetUltra),
             "nemotron_3_5_asr" => Ok(Self::Nemotron35Asr),
+            "nemotron_unified" => Ok(Self::NemotronUnified),
             "gigaam_v3" => Ok(Self::GigaAmV3),
+            "gigaam_v4" => Ok(Self::GigaAmV4),
+            "gigaam_multilingual_v2" => Ok(Self::GigaAmMultilingualV2),
             "gigaam_multilingual" => Ok(Self::GigaAmMultilingual),
             "gigaam_multilingual_mlx" => Ok(Self::GigaAmMultilingualMlx),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
@@ -269,9 +278,9 @@ pub fn all_models() -> Vec<ModelRef> {
 pub(crate) fn choices_for_runtime(language: &str) -> Vec<ModelChoice> {
     use Recommendation::{Fastest, MostAccurate, Recommended, Vocabulary};
     use TranscriptionModelId::{
-        CohereTranscribe2, GigaAmMultilingual, GigaAmV3, IvritWhisperLargeV3Turbo, KbWhisperMedium,
-        NbWhisperMedium, ParakeetUnifiedEnglish, ParakeetV3, Qwen3Asr06B, Qwen3Asr17B,
-        WhisperLargeV3Turbo,
+        CohereTranscribe2, GigaAmMultilingualV2, GigaAmV4, IvritWhisperLargeV3Turbo,
+        KbWhisperMedium, NbWhisperMedium, ParakeetUnifiedEnglish, ParakeetV3, Qwen3Asr06B,
+        Qwen3Asr17B, WhisperLargeV3Turbo,
     };
     let choices: &[(TranscriptionModelId, Recommendation)] = match language {
         AUTO_LANGUAGE => &[(WhisperLargeV3Turbo, Recommended), (Qwen3Asr06B, Fastest)],
@@ -305,11 +314,17 @@ pub(crate) fn choices_for_runtime(language: &str) -> Vec<ModelChoice> {
             (IvritWhisperLargeV3Turbo, Recommended),
             (WhisperLargeV3Turbo, Vocabulary),
         ],
-        // FLEURS Russian test: 5.37% WER against Parakeet v3's 6.52%, and
-        // Whisper turbo's 5.36% at a fifth of its speed (Hex's run).
-        "ru" => &[(GigaAmV3, Recommended), (WhisperLargeV3Turbo, Vocabulary)],
-        // Multilingual CTC covers these languages without a language hint.
-        "kk" | "ky" | "uz" => &[(GigaAmMultilingual, Recommended)],
+        // FLEURS Russian test: 4.36% WER published for GigaAM v4 against v3's
+        // 5.35%, at a smaller download; v3 already matched Whisper turbo.
+        "ru" => &[(GigaAmV4, Recommended), (WhisperLargeV3Turbo, Vocabulary)],
+        // FLEURS Kazakh 4.79% and Kyrgyz 5.90% WER, with the punctuation the
+        // first GigaAM Multilingual leaves out.
+        "kk" | "ky" | "uz" => &[(GigaAmMultilingualV2, Recommended)],
+        // ai-sage's card has Whisper large-v3 far behind it in these.
+        "be" | "ka" | "hy" | "az" | "tg" | "tk" | "ba" | "tt" => &[
+            (GigaAmMultilingualV2, Recommended),
+            (WhisperLargeV3Turbo, Vocabulary),
+        ],
         // FLEURS Norwegian test: 6.68% WER against Whisper turbo's 8.94%, at
         // 0.89 times its speed and 60% of its download (Hex's run).
         "no" => &[
@@ -1317,13 +1332,15 @@ mod tests {
     }
 
     #[test]
-    fn multilingual_gigaam_recommends_central_asian_languages_without_hints() {
+    fn first_multilingual_gigaam_stays_offered_without_hints_or_a_badge() {
         let model = definition(TranscriptionModelId::GigaAmMultilingual);
         assert_eq!(model.language_choices(), ["en", "ru", "kk", "ky", "uz"]);
         for language in ["kk", "ky", "uz"] {
-            let choices = choices_for_runtime(language);
-            assert_eq!(choices[0].model.id, model.id);
-            assert_eq!(choices[0].recommendation, Recommendation::Recommended);
+            assert!(
+                picker_models(language)
+                    .iter()
+                    .any(|(other, badge)| other.id == model.id && badge.is_none())
+            );
             assert!(is_known_language(language));
             assert!(
                 validate(&TranscriptionSelection {
@@ -1492,19 +1509,47 @@ mod tests {
     }
 
     #[test]
+    fn multilingual_gigaam_v2_is_recommended_where_it_leads_and_takes_a_hint() {
+        let model = definition(TranscriptionModelId::GigaAmMultilingualV2);
+        assert_eq!(model.languages.len(), 21);
+        for language in [
+            "kk", "ky", "uz", "be", "ka", "hy", "az", "tg", "tk", "ba", "tt",
+        ] {
+            let choices = choices_for_runtime(language);
+            assert_eq!(choices[0].model.id, model.id, "{language}");
+            assert_eq!(choices[0].recommendation, Recommendation::Recommended);
+        }
+        for language in model.languages.iter().copied() {
+            assert!(is_known_language(language), "{language}");
+            assert_eq!(model.runtime_language_hint(language), Some(language));
+        }
+        assert!(model.supports_language(AUTO_LANGUAGE));
+        assert_eq!(model.runtime_language_hint(AUTO_LANGUAGE), None);
+    }
+
+    #[test]
+    fn nemotron_unified_takes_bare_language_codes() {
+        let model = definition(TranscriptionModelId::NemotronUnified);
+        assert!(model.streams);
+        assert_eq!(model.languages.len(), 25);
+        assert_eq!(model.runtime_language_hint("de"), Some("de"));
+        assert_eq!(model.runtime_language_hint(AUTO_LANGUAGE), None);
+    }
+
+    #[test]
     fn russian_recommends_gigaam_without_a_hint() {
         use Recommendation::{Recommended, Vocabulary};
-        use TranscriptionModelId::{GigaAmV3, WhisperLargeV3Turbo};
+        use TranscriptionModelId::{GigaAmV4, WhisperLargeV3Turbo};
         let russian: Vec<_> = choices_for_runtime("ru")
             .into_iter()
             .map(|choice| (choice.model.id, choice.recommendation))
             .collect();
         assert_eq!(
             russian,
-            [(GigaAmV3, Recommended), (WhisperLargeV3Turbo, Vocabulary)]
+            [(GigaAmV4, Recommended), (WhisperLargeV3Turbo, Vocabulary)]
         );
-        let gigaam = definition(GigaAmV3);
-        assert_eq!(gigaam.language_choices(), ["ru"]);
+        let gigaam = definition(GigaAmV4);
+        assert!(gigaam.supports_language(AUTO_LANGUAGE));
         assert_eq!(gigaam.runtime_language_hint("ru"), None);
         assert_eq!(gigaam.vocabulary_use(), VocabularyUse::None);
     }
@@ -1690,7 +1735,7 @@ mod tests {
     #[test]
     fn only_the_streaming_parakeet_artifacts_are_marked_streaming() {
         // transcribe.cpp advertises streaming for Parakeet's chunked-attention
-        // (Unified English) and cache-aware (Nemotron 3.5) variants; Whisper,
+        // (Unified English, Nemotron Unified) and cache-aware (Nemotron 3.5) variants; Whisper,
         // Qwen3-ASR, Cohere, and the offline TDT checkpoints transcribe whole
         // clips.
         let streaming = MODELS
@@ -1705,7 +1750,11 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             streaming,
-            ["unified-en-0.6b", "nemotron-3.5-asr-streaming-0.6b"]
+            [
+                "unified-en-0.6b",
+                "nemotron-3.5-asr-streaming-0.6b",
+                "nemotron-labs-unified-asr-0.6b"
+            ]
         );
     }
 
@@ -1773,7 +1822,13 @@ mod tests {
             ),
             (TranscriptionModelId::ParakeetUltra, "parakeet_ultra"),
             (TranscriptionModelId::Nemotron35Asr, "nemotron_3_5_asr"),
+            (TranscriptionModelId::NemotronUnified, "nemotron_unified"),
             (TranscriptionModelId::GigaAmV3, "gigaam_v3"),
+            (TranscriptionModelId::GigaAmV4, "gigaam_v4"),
+            (
+                TranscriptionModelId::GigaAmMultilingualV2,
+                "gigaam_multilingual_v2",
+            ),
             (
                 TranscriptionModelId::GigaAmMultilingual,
                 "gigaam_multilingual",
@@ -2137,16 +2192,26 @@ mod tests {
     }
 
     #[test]
-    fn azerbaijani_is_transcribed_by_whisper_with_its_language_hint() {
+    fn azerbaijani_is_transcribed_by_gigaam_v2_or_whisper_with_its_language_hint() {
         let selection = recommended_selection("az");
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
+        assert_eq!(selection.model, TranscriptionModelId::GigaAmMultilingualV2);
         assert_eq!(selection.language, "az");
-        let model = validate(&selection).unwrap();
-        assert_eq!(model.runtime_language_hint("az"), Some("az"));
-        assert!(model.language_choices().contains(&"az"));
         let choices = choices_for_runtime("az");
-        assert_eq!(choices.len(), 1);
+        assert_eq!(choices.len(), 2);
         assert_eq!(choices[0].recommendation, Recommendation::Recommended);
+        assert_eq!(
+            choices[1].model.id,
+            TranscriptionModelId::WhisperLargeV3Turbo
+        );
+        for choice in choices {
+            let model = validate(&TranscriptionSelection {
+                model: choice.model.id,
+                language: "az".into(),
+            })
+            .unwrap();
+            assert_eq!(model.runtime_language_hint("az"), Some("az"));
+            assert!(model.language_choices().contains(&"az"));
+        }
         assert!(
             validate(&TranscriptionSelection {
                 model: TranscriptionModelId::Qwen3Asr06B,
@@ -2210,6 +2275,7 @@ mod tests {
                 UnderdogBark3Clean,
                 ParakeetUltra,
                 Nemotron35Asr,
+                NemotronUnified,
             ]
         );
     }
