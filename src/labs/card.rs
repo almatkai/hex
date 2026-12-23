@@ -107,6 +107,8 @@ impl Feature {
             Self::MeetingAudioSource => "Choose meeting audio",
             Self::MiddleMouseDictation => "Middle mouse dictation",
             Self::ScreenshotAutoClose => "Auto-close screenshot cards",
+            Self::ScreenshotCopyCloses => "Close editor after copy",
+            Self::RecordingShiftInk => "Draw with Shift alone",
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
             Self::DictationMenu => "Dictate from menu bar",
             Self::LiquidGlassHud => "Liquid Glass HUD",
@@ -132,7 +134,6 @@ impl Feature {
             Self::ShortcutPicksMode => "Each shortcut picks a mode",
             Self::HistoryActions => "History actions",
             Self::OnlyMyLanguages => "Only my languages",
-            Self::NewSettingsWindow => "New settings window",
             Self::ToggleStopImmediately => "Stop immediately in Toggle mode",
             Self::MeetingExcludeDictation => "Leave dictation out of meetings",
             Self::MeetingPause => "Pause meeting recordings",
@@ -146,6 +147,7 @@ impl Feature {
             Self::AntigravityRewriting => "Antigravity rewriting",
             Self::GigaAmMlx => "GigaAM Multilingual (MLX)",
             Self::RemoteDictation => "Remote dictation",
+            Self::RefinedNavigation => "Refined navigation",
         }
     }
 
@@ -448,7 +450,13 @@ impl Feature {
                 "Record an area, a window or an entire screen with optional audio"
             }
             Self::ScreenshotAutoClose => {
-                "Close each screenshot card in the corner by itself after five seconds, unless your pointer is on it"
+                "Close each screenshot card in the corner by itself after 30 seconds, unless your pointer is on it"
+            }
+            Self::ScreenshotCopyCloses => {
+                "Copying an edited screenshot closes the editor and dismisses its card in the corner"
+            }
+            Self::RecordingShiftInk => {
+                "While recording the screen, hold Shift and move the pointer to draw quick ink, without clicking"
             }
             Self::HideMeetingMenuBarTimer => {
                 "Show only Hex's recording icon in the menu bar while a meeting records, without the elapsed time beside it"
@@ -523,9 +531,6 @@ impl Feature {
             Self::OnlyMyLanguages => {
                 "On Auto, transcribe only in the languages you choose, so a short clip never comes out in a language you don't speak"
             }
-            Self::NewSettingsWindow => {
-                "Flat groups, plainer names and one-click controls in every settings view"
-            }
             Self::ToggleStopImmediately => {
                 "Stop listening when you press the shortcut again. Text can appear sooner, but pressing too early can cut off your last word."
             }
@@ -539,7 +544,7 @@ impl Feature {
             Self::LocalOcr => {
                 "Read text from the focused window screenshot with local OCR and add it as dictation context"
             }
-            Self::KeyboardShortcuts => "List available shortcuts. Requires New settings window.",
+            Self::KeyboardShortcuts => "List available shortcuts.",
             Self::AntigravitySummaries => {
                 "Write meeting summaries with your Google Antigravity account"
             }
@@ -551,6 +556,9 @@ impl Feature {
                 "Offer GigaAM Multilingual on Apple's MLX, beside its GGUF build, in the Local transcription picker"
             }
             Self::RemoteDictation => "Dictate from a paired phone over Tailscale",
+            Self::RefinedNavigation => {
+                "Underline rail in Labs, drill-in Settings, and anchored split dividers"
+            }
         }
     }
 }

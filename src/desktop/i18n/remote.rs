@@ -1,5 +1,6 @@
 //! Remote dictation interface strings, beside [`super::TRANSLATIONS`] and
-//! the French, Portuguese, Russian, Hungarian, and Turkish tables. Not yet
+//! the French, Portuguese, Russian, Hungarian, Turkish, Italian, and
+//! Dutch tables. Not yet
 //! reviewed by native speakers.
 
 /// Columns: Polish, Chinese (Simplified), Japanese, German, Spanish, Ukrainian.
@@ -115,4 +116,42 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     ("Remote listener unavailable", "Uzak dinleyici kullanılamıyor"),
     ("Remote device store unavailable", "Uzak cihaz deposu kullanılamıyor"),
     ("Could not bind the Tailscale address and port", "Tailscale adresi ve bağlantı noktası bağlanamadı"),
+];
+
+#[rustfmt::skip]
+pub(super) const ITALIAN: &[(&str, &str)] = &[
+    ("Confirm remove", "Conferma rimozione"),
+    ("Remove…", "Rimuovi…"),
+    ("Remote dictation", "Dettatura remota"),
+    ("Dictate from a paired phone over Tailscale", "Detta da un telefono abbinato tramite Tailscale"),
+    ("Paired devices", "Dispositivi abbinati"),
+    ("Pair device", "Abbina dispositivo"),
+    ("Process transcripts from the phone", "Elabora le trascrizioni del telefono"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Se il telefono non riesce a connettersi, consenti questa porta solo sull'interfaccia Tailscale in Windows Firewall."),
+    ("Pairing code expires in five minutes", "Il codice di abbinamento scade tra cinque minuti"),
+    ("Pairing payload", "Dati di abbinamento"),
+    ("Pairing QR code", "Codice QR di abbinamento"),
+    ("No Tailscale address", "Nessun indirizzo Tailscale"),
+    ("Remote listener unavailable", "Ricevitore remoto non disponibile"),
+    ("Remote device store unavailable", "Archivio dei dispositivi remoti non disponibile"),
+    ("Could not bind the Tailscale address and port", "Impossibile usare l'indirizzo e la porta Tailscale"),
+];
+
+#[rustfmt::skip]
+pub(super) const DUTCH: &[(&str, &str)] = &[
+    ("Confirm remove", "Verwijderen bevestigen"),
+    ("Remove…", "Verwijderen…"),
+    ("Remote dictation", "Dictatie op afstand"),
+    ("Dictate from a paired phone over Tailscale", "Dicteer vanaf een gekoppelde telefoon via Tailscale"),
+    ("Paired devices", "Gekoppelde apparaten"),
+    ("Pair device", "Apparaat koppelen"),
+    ("Process transcripts from the phone", "Transcripten van de telefoon verwerken"),
+    ("If the phone cannot connect, allow this port only on the Tailscale interface in Windows Firewall.", "Als de telefoon geen verbinding kan maken, sta deze poort dan alleen toe op de Tailscale-interface in Windows Firewall."),
+    ("Pairing code expires in five minutes", "De koppelcode verloopt over vijf minuten"),
+    ("Pairing payload", "Koppelgegevens"),
+    ("Pairing QR code", "QR-code voor koppelen"),
+    ("No Tailscale address", "Geen Tailscale-adres"),
+    ("Remote listener unavailable", "Externe ontvanger niet beschikbaar"),
+    ("Remote device store unavailable", "Opslag van externe apparaten niet beschikbaar"),
+    ("Could not bind the Tailscale address and port", "Kan het Tailscale-adres en de poort niet openen"),
 ];
