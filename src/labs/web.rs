@@ -25,6 +25,8 @@ impl Feature {
                     | Self::AnnotateRepeatSend
                     | Self::AnnotateArrowSuggestions
                     | Self::ScreenshotAutoClose
+                    | Self::ScreenshotCopyCloses
+                    | Self::RecordingShiftInk
                     | Self::UnifiedCapture
                     // This fork's labs are not on Anomaly's website.
                     | Self::AntigravitySummaries
@@ -150,6 +152,8 @@ mod tests {
             Feature::AnnotateRepeatSend,
             Feature::AnnotateArrowSuggestions,
             Feature::ScreenshotAutoClose,
+            Feature::ScreenshotCopyCloses,
+            Feature::RecordingShiftInk,
             Feature::UnifiedCapture,
         ] {
             assert!(!feature.on_the_web(), "{}", feature.name());

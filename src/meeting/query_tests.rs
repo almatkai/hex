@@ -481,10 +481,11 @@ fn looking_up_one_meeting_loads_only_its_candidates() {
     // Earlier lookups stay cached rather than reloading.
     assert!(Arc::ptr_eq(&weekly, &library.meeting(WEEKLY).unwrap()));
 
+    // `Meeting` is not `Debug`, so `unwrap_err` would not compile here.
     let ambiguous = library
         .meeting("179000")
         .err()
-        .expect("an ambiguous id")
+        .expect("an ambiguous prefix is refused")
         .to_string();
     assert!(ambiguous.contains("matches 3 meetings"), "{ambiguous}");
 }

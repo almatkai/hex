@@ -20,10 +20,6 @@ pub(super) fn entries() -> impl Iterator<Item = (&'static str, &'static str)> {
 
 #[rustfmt::skip]
 const TRANSLATIONS: &[(&str, &str)] = &[
-    ("Pick a model to download, or use one already on this computer.", "Выберите модель для загрузки или используйте уже имеющуюся на этом компьютере."),
-    ("25 European languages", "25 европейских языков"),
-    ("Russian, with punctuation", "Русский, с пунктуацией"),
-    ("Multilingual", "Многоязычная"),
     ("macOS isn't letting Hex paste. Add Hex in System Settings > Privacy & Security > System & App Protection Override, then restart Hex.", "macOS не разрешает Hex вставлять текст. Добавьте Hex в «Системные настройки» > «Конфиденциальность и безопасность» > «Переопределение защиты системы и приложений», затем перезапустите Hex."),
     ("Windows blocked Hex's paste. Your words are on the clipboard: press Ctrl+V. Security software or an app running as administrator can cause this.", "Windows заблокировала вставку из Hex. Ваши слова в буфере обмена: нажмите Ctrl+V. Причиной может быть защитное ПО или приложение, запущенное от имени администратора."),
     ("Sent to", "Отправлено в"),
@@ -782,8 +778,6 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Soft marimba and hollow wood blocks", "Мягкая маримба и полые деревянные бруски"),
     ("A deep, creamy keyboard key", "Глубокий, мягкий звук клавиши"),
     ("A mellow analogue synth", "Мягкий аналоговый синтезатор"),
-    ("Deep bubble", "Глубокий пузырь"),
-    ("Low, round bubbles that rise and sink", "Низкие, круглые пузыри, которые всплывают и тонут"),
     ("Start", "Начало"),
     ("Error", "Ошибка"),
     ("Play", "Воспроизвести"),
@@ -1070,7 +1064,6 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Parakeet, tuned for fewer wrong words in English", "Parakeet, настроенная на меньшее число ошибок в английском"),
     ("English, with the ums and uhs taken out", "Английский, без «э-э» и «м-м»"),
     ("Writes while you talk, in 27 languages", "Пишет, пока вы говорите, 27 языков"),
-    ("Russian, Kazakh, Kyrgyz, Uzbek and English, without punctuation", "Русский, казахский, кыргызский, узбекский и английский, без пунктуации"),
     ("Russian, with punctuation. A small download", "Русский, с пунктуацией. Небольшая загрузка"),
     ("Apple's speech recognition, kept up to date by macOS", "Распознавание речи Apple, которое обновляет macOS"),
     ("Start using Hex", "Начать пользоваться Hex"),
