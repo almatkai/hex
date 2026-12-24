@@ -11,16 +11,18 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use super::artifacts::{
-    COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT, COHERE_LANGUAGES,
-    FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_MULTILINGUAL_ARTIFACT, GIGAAM_MULTILINGUAL_MLX_ARTIFACT,
-    GIGAAM_MULTILINGUAL_V2_ARTIFACT, GIGAAM_MULTILINGUAL_V2_LANGUAGES, GIGAAM_V3_E2E_RNNT_ARTIFACT,
-    GIGAAM_V4_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES,
-    IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT,
-    NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES,
-    NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
-    PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
-    PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT,
-    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
+    BULBUL_KAZAKH_WHISPER_ARTIFACT, COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT,
+    COHERE_LANGUAGES, FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT, GIGAAM_DEV_ARTIFACT,
+    GIGAAM_KK_RU_MIX_ARTIFACT, GIGAAM_MULTILINGUAL_ARTIFACT, GIGAAM_MULTILINGUAL_MLX_ARTIFACT,
+    GIGAAM_MULTILINGUAL_V2_ARTIFACT, GIGAAM_MULTILINGUAL_V2_LANGUAGES,
+    GIGAAM_MULTILINGUAL_V2_RUEN_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GIGAAM_V4_ARTIFACT,
+    GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT,
+    KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT,
+    NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT,
+    PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
+    PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
+    QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
+    WHISPER_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -699,6 +701,71 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: true,
     },
     ModelDefinition {
+        id: TranscriptionModelId::GigaAmMultilingualV2RuEn,
+        name: text("GigaAM Multilingual v2 ru+en"),
+        // The same graph as Multilingual v2, and as fast beside it on an RTX
+        // 3050 (Vulkan), so it keeps that figure.
+        realtime: "~77x",
+        // Hex's run covered 100 FLEURS clips a language, not the full test the
+        // other figures use: 2.6% WER in Russian, as the original. Of 55 IT
+        // terms in synthetic Russian speech it wrote 31 in Latin letters with
+        // the `ru` hint, against the original's 5, and 19 with Auto.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_MULTILINGUAL_V2_RUEN_ARTIFACT),
+        languages: languages(GIGAAM_MULTILINGUAL_V2_LANGUAGES),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmDev,
+        name: text("GigaAM-Dev"),
+        // GigaAM v4's graph, and as fast beside it on an RTX 3050 (Vulkan).
+        realtime: "~260x",
+        // On the same 100 clips it matched GigaAM v4 in Russian (3.1% WER) and
+        // was a little worse in English (6.2% against 5.4%). It wrote 22 of the
+        // 55 IT terms in Latin letters, against v4's 4.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_DEV_ARTIFACT),
+        languages: languages(&["ru", "en"]),
+        // No language input, like GigaAM v4.
+        accepts_language_hint: false,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmDev10K,
+        name: text("GigaAM-Dev-10K"),
+        // GigaAM v4's graph, and as fast beside it on an RTX 3050 (Vulkan).
+        realtime: "~260x",
+        // On the same clips it wrote IT terms as GigaAM-Dev does (23 of 55),
+        // but dropped words in English (12.2% WER against 6.2%).
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_DEV_10K_ARTIFACT),
+        languages: languages(&["ru", "en"]),
+        accepts_language_hint: false,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmKkRuMix,
+        name: text("GigaAM kk-ru mix"),
+        // The same graph as Multilingual v2, and as fast beside it on an RTX
+        // 3050 (Vulkan).
+        realtime: "~77x",
+        // On the same 100 clips it was within the noise of Multilingual v2 in
+        // Kazakh (6.1% WER against 4.8%) and on 31 clips of mixed speech (8.3%
+        // against 9.5%), and worse in English (13.0% against 5.2%).
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_KK_RU_MIX_ARTIFACT),
+        languages: languages(&["kk", "ru", "en"]),
+        // The header keeps Multilingual v2's 21 languages; these are the ones
+        // Hex tried.
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
         id: TranscriptionModelId::GigaAmV3,
         name: text("GigaAM v3"),
         // Measured beside GigaAM v4 on an Apple M5 Pro (Metal, Q8_0). On
@@ -774,6 +841,22 @@ pub const MODELS: &[ModelDefinition] = &[
         runtime: gguf(&KB_WHISPER_MEDIUM_ARTIFACT),
         // The card's only language; the pinned file takes the `sv` hint.
         languages: languages(&["sv"]),
+        accepts_language_hint: true,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::BulbulKazakhWhisper,
+        name: text("Bulbul Kazakh Whisper"),
+        // Whisper large-v3-turbo's architecture and size, so it keeps that
+        // model's figure.
+        realtime: "~19x",
+        // On the same 100 clips it scored 10.7% WER in Kazakh, against GigaAM
+        // Multilingual v2's 4.8%, and 11.5% in Russian and 9.9% in English.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&BULBUL_KAZAKH_WHISPER_ARTIFACT),
+        languages: languages(&["kk", "ru", "en"]),
+        // Tried only with its language set, so Auto isn't offered.
         accepts_language_hint: true,
         supports_language_detection: false,
     },

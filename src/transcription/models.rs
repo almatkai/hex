@@ -55,11 +55,16 @@ pub enum TranscriptionModelId {
     GigaAmV4,
     GigaAmMultilingual,
     GigaAmMultilingualV2,
+    GigaAmMultilingualV2RuEn,
+    GigaAmDev,
+    GigaAmDev10K,
+    GigaAmKkRuMix,
     /// GigaAM Multilingual on MLX: decodes on every OS, available only on
     /// Apple Silicon builds with MLX and its Lab on.
     GigaAmMultilingualMlx,
     NbWhisperMedium,
     KbWhisperMedium,
+    BulbulKazakhWhisper,
     GraniteSpeech5,
     AppleSpeech,
     Custom(CustomModelId),
@@ -103,9 +108,14 @@ impl TranscriptionModelId {
             Self::GigaAmV4 => "gigaam_v4",
             Self::GigaAmMultilingual => "gigaam_multilingual",
             Self::GigaAmMultilingualV2 => "gigaam_multilingual_v2",
+            Self::GigaAmMultilingualV2RuEn => "gigaam_multilingual_v2_ruen",
+            Self::GigaAmDev => "gigaam_dev",
+            Self::GigaAmDev10K => "gigaam_dev_10k",
+            Self::GigaAmKkRuMix => "gigaam_kk_ru_mix",
             Self::GigaAmMultilingualMlx => "gigaam_multilingual_mlx",
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
+            Self::BulbulKazakhWhisper => "bulbul_kazakh_whisper",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
@@ -153,10 +163,15 @@ impl FromStr for TranscriptionModelId {
             "gigaam_v3" => Ok(Self::GigaAmV3),
             "gigaam_v4" => Ok(Self::GigaAmV4),
             "gigaam_multilingual_v2" => Ok(Self::GigaAmMultilingualV2),
+            "gigaam_multilingual_v2_ruen" => Ok(Self::GigaAmMultilingualV2RuEn),
+            "gigaam_dev" => Ok(Self::GigaAmDev),
+            "gigaam_dev_10k" => Ok(Self::GigaAmDev10K),
+            "gigaam_kk_ru_mix" => Ok(Self::GigaAmKkRuMix),
             "gigaam_multilingual" => Ok(Self::GigaAmMultilingual),
             "gigaam_multilingual_mlx" => Ok(Self::GigaAmMultilingualMlx),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
+            "bulbul_kazakh_whisper" => Ok(Self::BulbulKazakhWhisper),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
@@ -1528,6 +1543,34 @@ mod tests {
     }
 
     #[test]
+    fn kazakh_russian_english_fine_tunes_are_offered_without_a_badge() {
+        use TranscriptionModelId::{
+            BulbulKazakhWhisper, GigaAmDev, GigaAmDev10K, GigaAmKkRuMix, GigaAmMultilingualV2RuEn,
+        };
+        for (id, language, hint) in [
+            // Its Russian prompt is the one the fine-tune changed.
+            (GigaAmMultilingualV2RuEn, "ru", Some("ru")),
+            (GigaAmMultilingualV2RuEn, "kk", Some("kk")),
+            (GigaAmKkRuMix, "kk", Some("kk")),
+            (GigaAmDev, "ru", None),
+            (GigaAmDev10K, "en", None),
+            (BulbulKazakhWhisper, "kk", Some("kk")),
+        ] {
+            let model = definition(id);
+            assert_eq!(model.runtime_language_hint(language), hint, "{id:?}");
+            assert!(
+                picker_models(language)
+                    .iter()
+                    .any(|(other, badge)| other.id == id && badge.is_none()),
+                "{id:?} in {language}"
+            );
+        }
+        for id in [GigaAmDev, GigaAmDev10K] {
+            assert!(!definition(id).supports_language("kk"));
+        }
+    }
+
+    #[test]
     fn nemotron_unified_takes_bare_language_codes() {
         let model = definition(TranscriptionModelId::NemotronUnified);
         assert!(model.streams);
@@ -1839,6 +1882,17 @@ mod tests {
             ),
             (TranscriptionModelId::NbWhisperMedium, "nb_whisper_medium"),
             (TranscriptionModelId::KbWhisperMedium, "kb_whisper_medium"),
+            (
+                TranscriptionModelId::GigaAmMultilingualV2RuEn,
+                "gigaam_multilingual_v2_ruen",
+            ),
+            (TranscriptionModelId::GigaAmDev, "gigaam_dev"),
+            (TranscriptionModelId::GigaAmDev10K, "gigaam_dev_10k"),
+            (TranscriptionModelId::GigaAmKkRuMix, "gigaam_kk_ru_mix"),
+            (
+                TranscriptionModelId::BulbulKazakhWhisper,
+                "bulbul_kazakh_whisper",
+            ),
             (TranscriptionModelId::AppleSpeech, "apple_speech"),
         ] {
             assert_eq!(id.as_str(), name);
@@ -2260,7 +2314,8 @@ mod tests {
                 QwenCleoAsr17B,
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
-                KbWhisperMedium
+                KbWhisperMedium,
+                BulbulKazakhWhisper
             ]
         );
         assert_eq!(

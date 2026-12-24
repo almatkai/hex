@@ -176,7 +176,11 @@ Settings' picker offers more, among others:
 - Nemotron 3.5 ASR: writes while you talk, in 27 languages
 - Nemotron Labs Unified ASR: writes while you talk, in 25 European languages
 - GigaAM Multilingual v2: Kazakh, Russian, English and 18 more, with punctuation
+- GigaAM Multilingual v2 ru+en: the same, and with Russian picked it writes IT terms in Latin letters
 - GigaAM v4: Russian and English, with punctuation, a small download
+- GigaAM-Dev and GigaAM-Dev-10K: GigaAM v4, tuned for IT terms
+- GigaAM kk-ru mix: Kazakh mixed with Russian, for non-commercial use only
+- Bulbul Kazakh Whisper: Whisper, tuned for Kazakh
 - Granite Speech 5.0: IBM's model, seven languages, with punctuation
 - one-language models: ivrit.ai Whisper for Hebrew, NB-Whisper for Norwegian, KB-Whisper for Swedish, QwenCleo-ASR for Egyptian
   Arabic

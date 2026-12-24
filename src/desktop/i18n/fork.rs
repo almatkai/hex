@@ -15,6 +15,11 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Russian and English, with punctuation. A small download", ["Rosyjski i angielski, z interpunkcją. Mały plik", "俄语和英语，带标点。下载较小", "ロシア語と英語、句読点付き。ダウンロードは小さめ", "Russisch und Englisch, mit Satzzeichen. Ein kleiner Download", "Ruso e inglés, con puntuación. Una descarga pequeña", "Російська й англійська, з розділовими знаками. Мале завантаження"]),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", ["Kazachski, rosyjski, angielski i 18 innych języków, z interpunkcją", "哈萨克语、俄语、英语及另外 18 种语言，带标点", "カザフ語、ロシア語、英語ほか18言語、句読点付き", "Kasachisch, Russisch, Englisch und 18 weitere Sprachen, mit Satzzeichen", "Kazajo, ruso, inglés y 18 idiomas más, con puntuación", "Казахська, російська, англійська та ще 18 мов, з розділовими знаками"]),
     ("Writes while you talk, in 25 European languages", ["Pisze, gdy mówisz, w 25 językach europejskich", "边说边写，支持 25 种欧洲语言", "話しながら書き起こし、ヨーロッパの25言語に対応", "Schreibt, während du sprichst, in 25 europäischen Sprachen", "Escribe mientras hablas, en 25 idiomas europeos", "Пише, поки ви говорите, 25 європейськими мовами"]),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", ["GigaAM Multilingual v2, który zapisuje terminy IT alfabetem łacińskim, gdy wybierzesz rosyjski", "GigaAM Multilingual v2 的变体，选择俄语时用拉丁字母书写 IT 术语", "ロシア語を選ぶとIT用語をラテン文字で書くGigaAM Multilingual v2", "GigaAM Multilingual v2, das IT-Begriffe in lateinischer Schrift schreibt, wenn du Russisch wählst", "GigaAM Multilingual v2 que escribe los términos de informática en alfabeto latino cuando eliges ruso", "GigaAM Multilingual v2, що пише ІТ-терміни латиницею, коли вибрано російську"]),
+    ("Russian and English, with IT terms in Latin letters. A small download", ["Rosyjski i angielski, z terminami IT zapisanymi alfabetem łacińskim. Mały plik", "俄语和英语，IT 术语用拉丁字母书写。下载较小", "ロシア語と英語、IT用語はラテン文字で表記。ダウンロードは小さめ", "Russisch und Englisch, mit IT-Begriffen in lateinischer Schrift. Ein kleiner Download", "Ruso e inglés, con los términos de informática en alfabeto latino. Una descarga pequeña", "Російська й англійська, ІТ-терміни латиницею. Мале завантаження"]),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", ["Jak GigaAM-Dev, ale gubi więcej słów po angielsku. Mały plik", "与 GigaAM-Dev 类似，但英语漏词更多。下载较小", "GigaAM-Devと同様ですが、英語で抜ける単語が増えます。ダウンロードは小さめ", "Wie GigaAM-Dev, lässt aber im Englischen mehr Wörter aus. Ein kleiner Download", "Como GigaAM-Dev, pero omite más palabras en inglés. Una descarga pequeña", "Як GigaAM-Dev, але пропускає більше слів англійською. Мале завантаження"]),
+    ("Kazakh mixed with Russian. For non-commercial use only", ["Kazachski przeplatany rosyjskim. Tylko do użytku niekomercyjnego", "夹杂俄语的哈萨克语。仅限非商业用途", "ロシア語が混ざるカザフ語。非商用利用のみ", "Kasachisch, mit Russisch gemischt. Nur für nicht kommerzielle Nutzung", "Kazajo mezclado con ruso. Solo para uso no comercial", "Казахська впереміш із російською. Лише для некомерційного використання"]),
+    ("Whisper, tuned for Kazakh", ["Whisper dostrojony do kazachskiego", "针对哈萨克语调优的 Whisper", "カザフ語向けに調整したWhisper", "Whisper, auf Kasachisch abgestimmt", "Whisper, ajustado para el kazajo", "Whisper, налаштований для казахської"]),
 ];
 
 #[rustfmt::skip]
@@ -29,6 +34,11 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Russe et anglais, avec ponctuation. Un petit téléchargement"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Kazakh, russe, anglais et 18 autres langues, avec ponctuation"),
     ("Writes while you talk, in 25 European languages", "Écrit pendant que vous parlez, en 25 langues européennes"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2 qui écrit les termes informatiques en alphabet latin quand vous choisissez le russe"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Russe et anglais, avec les termes informatiques en alphabet latin. Un petit téléchargement"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Comme GigaAM-Dev, mais il oublie plus de mots en anglais. Un petit téléchargement"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Kazakh mêlé de russe. Pour un usage non commercial uniquement"),
+    ("Whisper, tuned for Kazakh", "Whisper, adapté au kazakh"),
 ];
 
 #[rustfmt::skip]
@@ -43,6 +53,11 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Russo e inglês, com pontuação. Um download pequeno"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Cazaque, russo, inglês e mais 18 idiomas, com pontuação"),
     ("Writes while you talk, in 25 European languages", "Escreve enquanto você fala, em 25 idiomas europeus"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2 que escreve termos de TI em alfabeto latino quando você escolhe russo"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Russo e inglês, com termos de TI em alfabeto latino. Um download pequeno"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Como o GigaAM-Dev, mas omite mais palavras em inglês. Um download pequeno"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Cazaque misturado com russo. Somente para uso não comercial"),
+    ("Whisper, tuned for Kazakh", "Whisper, ajustado para o cazaque"),
 ];
 
 #[rustfmt::skip]
@@ -57,6 +72,11 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Русский и английский, с пунктуацией. Небольшая загрузка"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Казахский, русский, английский и ещё 18 языков, с пунктуацией"),
     ("Writes while you talk, in 25 European languages", "Пишет, пока вы говорите, 25 европейских языков"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2, которая пишет IT-термины латиницей, если выбран русский"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Русский и английский, IT-термины латиницей. Небольшая загрузка"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Как GigaAM-Dev, но чаще теряет слова в английском. Небольшая загрузка"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Казахский вперемешку с русским. Только для некоммерческого использования"),
+    ("Whisper, tuned for Kazakh", "Whisper, дообученный на казахском"),
 ];
 
 #[rustfmt::skip]
@@ -71,6 +91,11 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Orosz és angol, írásjelekkel. Kis letöltés"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Kazah, orosz, angol és további 18 nyelv, írásjelekkel"),
     ("Writes while you talk, in 25 European languages", "Beszéd közben ír, 25 európai nyelven"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2, amely latin betűkkel írja az informatikai kifejezéseket, ha az oroszt választod"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Orosz és angol, az informatikai kifejezések latin betűkkel. Kis letöltés"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Mint a GigaAM-Dev, de angolul több szót hagy ki. Kis letöltés"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Orosszal kevert kazah. Csak nem kereskedelmi használatra"),
+    ("Whisper, tuned for Kazakh", "Kazah nyelvre hangolt Whisper"),
 ];
 
 #[rustfmt::skip]
@@ -85,6 +110,11 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Rusça ve İngilizce, noktalamalı. Küçük bir indirme"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Kazakça, Rusça, İngilizce ve 18 dil daha, noktalamalı"),
     ("Writes while you talk, in 25 European languages", "Siz konuşurken yazar, 25 Avrupa dilinde"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "Rusçayı seçtiğinizde BT terimlerini Latin harfleriyle yazan GigaAM Multilingual v2"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Rusça ve İngilizce, BT terimleri Latin harfleriyle. Küçük bir indirme"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "GigaAM-Dev gibi, ama İngilizcede daha çok kelime atlar. Küçük bir indirme"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Rusçayla karışık Kazakça. Yalnızca ticari olmayan kullanım için"),
+    ("Whisper, tuned for Kazakh", "Kazakçaya uyarlanmış Whisper"),
 ];
 
 #[rustfmt::skip]
@@ -99,6 +129,11 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Russo e inglese, con punteggiatura. Un download leggero"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Kazako, russo, inglese e altre 18 lingue, con punteggiatura"),
     ("Writes while you talk, in 25 European languages", "Scrive mentre parli, in 25 lingue europee"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2 che scrive i termini informatici in caratteri latini quando scegli il russo"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Russo e inglese, con i termini informatici in caratteri latini. Un download leggero"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Come GigaAM-Dev, ma in inglese salta più parole. Un download leggero"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Kazako misto a russo. Solo per uso non commerciale"),
+    ("Whisper, tuned for Kazakh", "Whisper, ottimizzato per il kazako"),
 ];
 
 #[rustfmt::skip]
@@ -113,4 +148,9 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("Russian and English, with punctuation. A small download", "Russisch en Engels, met leestekens. Een kleine download"),
     ("Kazakh, Russian, English and 18 more languages, with punctuation", "Kazachs, Russisch, Engels en nog 18 talen, met leestekens"),
     ("Writes while you talk, in 25 European languages", "Schrijft terwijl je praat, in 25 Europese talen"),
+    ("GigaAM Multilingual v2 that writes IT terms in Latin letters when you pick Russian", "GigaAM Multilingual v2 die IT-termen in Latijnse letters schrijft als je Russisch kiest"),
+    ("Russian and English, with IT terms in Latin letters. A small download", "Russisch en Engels, met IT-termen in Latijnse letters. Een kleine download"),
+    ("Like GigaAM-Dev, but it drops more words in English. A small download", "Zoals GigaAM-Dev, maar laat in het Engels meer woorden weg. Een kleine download"),
+    ("Kazakh mixed with Russian. For non-commercial use only", "Kazachs gemengd met Russisch. Alleen voor niet-commercieel gebruik"),
+    ("Whisper, tuned for Kazakh", "Whisper, afgestemd op het Kazachs"),
 ];

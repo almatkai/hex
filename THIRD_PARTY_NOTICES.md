@@ -326,6 +326,49 @@ and does not ship the weights.
 
 License: https://opensource.org/license/mit
 
+## GigaAM Multilingual v2 ru+en
+
+egorsok's fine-tune of ai-sage's GigaAM Multilingual v2
+(`ai-sage/GigaAM-Multilingual-v2`) for IT terms in Russian, as GGUF quantized to
+Q8_0. The MIT License.
+Hex downloads `gigaam-multilingual-v2-ruen-e2e-rnnt-Q8_0.gguf` from
+https://huggingface.co/egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf/tree/fef088b3ab4c5195f60d20fd4341e9a6bd616aac
+and does not ship the weights.
+
+License: https://opensource.org/license/mit
+
+## GigaAM-Dev and GigaAM-Dev-10K
+
+alesha-pro's two fine-tunes of ai-sage's GigaAM v4 (`ai-sage/GigaAM-v4`) for IT
+terms in Russian, as GGUF quantized to Q8_0. The MIT License. Hex downloads
+`GigaAM-Dev-Q8_0.gguf` and `GigaAM-Dev-10K-Q8_0.gguf` from
+https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/tree/102584fc3d286fb9bbfdffdec223141fe8000a2f
+and does not ship the weights.
+
+License: https://opensource.org/license/mit
+
+## GigaAM kk-ru mix
+
+titan158's fine-tune of ai-sage's GigaAM Multilingual v2 for Kazakh with Russian
+mixed in (`titan158/gigaam-kk-ru-mix`), as GGUF quantized to Q8_0. Creative
+Commons Attribution-NonCommercial 4.0: **non-commercial use only**.
+Hex downloads `gigaam-kk-ru-mix-e2e-Q8_0.gguf` from
+https://huggingface.co/titan158/gigaam-kk-ru-mix-gguf/tree/a065844f03645d5a35d0523a0cb908494b20a4cf
+and does not ship the weights.
+
+License: https://creativecommons.org/licenses/by-nc/4.0/
+
+## Bulbul Kazakh Whisper
+
+shyngys879's Kazakh fine-tune of Whisper large-v3-turbo
+(`shyngys879/kazakh-whisper-large-v3-turbo`), converted to GGUF by Figmapng and
+quantized to Q8_0. The Apache License 2.0.
+Hex downloads `kazakh-whisper-large-v3-turbo-Q8_0.gguf` from
+https://huggingface.co/Figmapng/bulbul-kazakh-whisper-large-v3-turbo-gguf/tree/57345f822bbfda5c77f56eca800d393400120b76
+and does not ship the weights.
+
+License: https://www.apache.org/licenses/LICENSE-2.0
+
 ## GigaAM v3
 
 ai-sage's GigaAM v3 e2e RNN-T (`ai-sage/GigaAM-v3`), Russian only, converted to
