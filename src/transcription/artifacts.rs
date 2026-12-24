@@ -273,6 +273,66 @@ pub(super) const GIGAAM_MULTILINGUAL_V2_ARTIFACT: GgufArtifact = GgufArtifact {
     architecture: "gigaam",
     variant: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt"),
 };
+// egorsok's fine-tune of GigaAM Multilingual v2 (MIT) that writes IT terms in
+// Latin letters when the language is Russian. With no hint it transcribed
+// 61 of 61 clips exactly as the original does. The header still names the
+// original's variant.
+pub(super) const GIGAAM_MULTILINGUAL_V2_RUEN_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("gigaam-multilingual-v2-ruen-e2e-rnnt-Q8_0.gguf"),
+    stored_as: None,
+    revision: "fef088b3ab4c5195f60d20fd4341e9a6bd616aac",
+    repository: "egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf",
+    bytes: 827_548_800,
+    sha256: Cow::Borrowed("93b4e2af6c5c11222fcd2c57995c69536620676ea08df73f1d48275ab732d6a3"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt"),
+};
+// alesha-pro's GigaAM-Dev (MIT), GigaAM v4 tuned for IT terms in Russian. Its
+// header, and the 10K version's, still name GigaAM v4's variant.
+pub(super) const GIGAAM_DEV_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("GigaAM-Dev-Q8_0.gguf"),
+    stored_as: None,
+    revision: "102584fc3d286fb9bbfdffdec223141fe8000a2f",
+    repository: "alesha-pro/GigaAM-Dev-GGUF",
+    bytes: 255_076_352,
+    sha256: Cow::Borrowed("058bf20a7e3ad2184b25178aa4ec00fcaf6f7622d4563641521d0e98f6b7448b"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
+pub(super) const GIGAAM_DEV_10K_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("GigaAM-Dev-10K-Q8_0.gguf"),
+    stored_as: None,
+    revision: "102584fc3d286fb9bbfdffdec223141fe8000a2f",
+    repository: "alesha-pro/GigaAM-Dev-GGUF",
+    bytes: 255_076_352,
+    sha256: Cow::Borrowed("357dd506d0b4420600d8167e0beccdfceadc522a018622a406a3a03d9d22cc85"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
+// titan158's fine-tune of GigaAM Multilingual v2 for Kazakh with Russian mixed
+// in. CC BY-NC 4.0: non-commercial use only, which its blurb says.
+pub(super) const GIGAAM_KK_RU_MIX_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("gigaam-kk-ru-mix-e2e-Q8_0.gguf"),
+    stored_as: None,
+    revision: "a065844f03645d5a35d0523a0cb908494b20a4cf",
+    repository: "titan158/gigaam-kk-ru-mix-gguf",
+    bytes: 827_548_800,
+    sha256: Cow::Borrowed("d26151bc466e8e0071f89678994ea3c375134eeb5745c5ad02759e23825e29dc"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt"),
+};
+// coriollon's fine-tune of Whisper large-v3-turbo for Russian with English tech
+// terms (Apache-2.0), converted to GGUF by hellohugme.
+pub(super) const WHISPER_RU_CODESWITCH_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("whisper-turbo-ru-codeswitch-Q8_0.gguf"),
+    stored_as: None,
+    revision: "6f8ad552585b478fd8c2fefc5ad2d33104b31cd3",
+    repository: "hellohugme/whisper-large-v3-turbo-russian-codeswitch-gguf",
+    bytes: 886_381_920,
+    sha256: Cow::Borrowed("2d30d614e1dafa7710e9b2d9067fcf67757d7da4f6be7c98bc2b9e510abcbac5"),
+    architecture: "whisper",
+    variant: Cow::Borrowed("whisper-large-v3-turbo"),
+};
 // ai-sage's GigaAM v3 e2e RNN-T (MIT), Russian only, cased and punctuated.
 // Hex converted the `v3_e2e_rnnt` checkpoint that salute-developers/GigaAM
 // at 6e4b027c downloads and checks (MD5 2730de75…) with transcribe.cpp

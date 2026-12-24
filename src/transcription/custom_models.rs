@@ -1702,8 +1702,14 @@ mod tests {
                     .any(|(name, _)| *name == artifact.architecture);
                 assert!(known, "{} can't be imported", artifact.architecture);
                 // A Parakeet takes one only when its header declares a prompt,
-                // and GigaAM Multilingual v2's header declares one.
-                let declares = model.id == TranscriptionModelId::GigaAmMultilingualV2;
+                // and GigaAM Multilingual v2's header declares one, as its two
+                // fine-tunes' do.
+                let declares = matches!(
+                    model.id,
+                    TranscriptionModelId::GigaAmMultilingualV2
+                        | TranscriptionModelId::GigaAmMultilingualV2RuEn
+                        | TranscriptionModelId::GigaAmKkRuMix
+                );
                 if artifact.architecture != "parakeet" {
                     assert_eq!(
                         takes_language_hint(artifact.architecture, declares),
