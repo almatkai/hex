@@ -64,7 +64,7 @@ pub enum TranscriptionModelId {
     GigaAmMultilingualMlx,
     NbWhisperMedium,
     KbWhisperMedium,
-    BulbulKazakhWhisper,
+    WhisperRuCodeswitch,
     GraniteSpeech5,
     AppleSpeech,
     Custom(CustomModelId),
@@ -115,7 +115,7 @@ impl TranscriptionModelId {
             Self::GigaAmMultilingualMlx => "gigaam_multilingual_mlx",
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
-            Self::BulbulKazakhWhisper => "bulbul_kazakh_whisper",
+            Self::WhisperRuCodeswitch => "whisper_ru_codeswitch",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
@@ -171,7 +171,7 @@ impl FromStr for TranscriptionModelId {
             "gigaam_multilingual_mlx" => Ok(Self::GigaAmMultilingualMlx),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
-            "bulbul_kazakh_whisper" => Ok(Self::BulbulKazakhWhisper),
+            "whisper_ru_codeswitch" => Ok(Self::WhisperRuCodeswitch),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
@@ -1545,7 +1545,7 @@ mod tests {
     #[test]
     fn kazakh_russian_english_fine_tunes_are_offered_without_a_badge() {
         use TranscriptionModelId::{
-            BulbulKazakhWhisper, GigaAmDev, GigaAmDev10K, GigaAmKkRuMix, GigaAmMultilingualV2RuEn,
+            GigaAmDev, GigaAmDev10K, GigaAmKkRuMix, GigaAmMultilingualV2RuEn, WhisperRuCodeswitch,
         };
         for (id, language, hint) in [
             // Its Russian prompt is the one the fine-tune changed.
@@ -1554,7 +1554,7 @@ mod tests {
             (GigaAmKkRuMix, "kk", Some("kk")),
             (GigaAmDev, "ru", None),
             (GigaAmDev10K, "en", None),
-            (BulbulKazakhWhisper, "kk", Some("kk")),
+            (WhisperRuCodeswitch, "ru", Some("ru")),
         ] {
             let model = definition(id);
             assert_eq!(model.runtime_language_hint(language), hint, "{id:?}");
@@ -1565,7 +1565,7 @@ mod tests {
                 "{id:?} in {language}"
             );
         }
-        for id in [GigaAmDev, GigaAmDev10K] {
+        for id in [GigaAmDev, GigaAmDev10K, WhisperRuCodeswitch] {
             assert!(!definition(id).supports_language("kk"));
         }
     }
@@ -1890,8 +1890,8 @@ mod tests {
             (TranscriptionModelId::GigaAmDev10K, "gigaam_dev_10k"),
             (TranscriptionModelId::GigaAmKkRuMix, "gigaam_kk_ru_mix"),
             (
-                TranscriptionModelId::BulbulKazakhWhisper,
-                "bulbul_kazakh_whisper",
+                TranscriptionModelId::WhisperRuCodeswitch,
+                "whisper_ru_codeswitch",
             ),
             (TranscriptionModelId::AppleSpeech, "apple_speech"),
         ] {
@@ -2315,7 +2315,7 @@ mod tests {
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
                 KbWhisperMedium,
-                BulbulKazakhWhisper
+                WhisperRuCodeswitch
             ]
         );
         assert_eq!(

@@ -11,8 +11,8 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use super::artifacts::{
-    BULBUL_KAZAKH_WHISPER_ARTIFACT, COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT,
-    COHERE_LANGUAGES, FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT, GIGAAM_DEV_ARTIFACT,
+    COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT, COHERE_LANGUAGES,
+    FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT, GIGAAM_DEV_ARTIFACT,
     GIGAAM_KK_RU_MIX_ARTIFACT, GIGAAM_MULTILINGUAL_ARTIFACT, GIGAAM_MULTILINGUAL_MLX_ARTIFACT,
     GIGAAM_MULTILINGUAL_V2_ARTIFACT, GIGAAM_MULTILINGUAL_V2_LANGUAGES,
     GIGAAM_MULTILINGUAL_V2_RUEN_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GIGAAM_V4_ARTIFACT,
@@ -22,7 +22,7 @@ use super::artifacts::{
     PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
     PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
     QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
-    WHISPER_ARTIFACT,
+    WHISPER_ARTIFACT, WHISPER_RU_CODESWITCH_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -845,20 +845,21 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: false,
     },
     ModelDefinition {
-        id: TranscriptionModelId::BulbulKazakhWhisper,
-        name: text("Bulbul Kazakh Whisper"),
+        id: TranscriptionModelId::WhisperRuCodeswitch,
+        name: text("Whisper Turbo ru code-switch"),
         // Whisper large-v3-turbo's architecture and size, so it keeps that
         // model's figure.
         realtime: "~19x",
-        // On the same 100 clips it scored 10.7% WER in Kazakh, against GigaAM
-        // Multilingual v2's 4.8%, and 11.5% in Russian and 9.9% in English.
+        // Hex's run covered 100 FLEURS clips a language with Auto: 7.0% WER in
+        // Russian and 5.6% in English, against GigaAM-Dev's 5.2% and 6.6%. Of
+        // 24 IT terms in synthetic Russian speech it wrote 19 in Latin letters,
+        // against GigaAM-Dev's 11.
         word_error_rate: None,
         streams: false,
-        runtime: gguf(&BULBUL_KAZAKH_WHISPER_ARTIFACT),
-        languages: languages(&["kk", "ru", "en"]),
-        // Tried only with its language set, so Auto isn't offered.
+        runtime: gguf(&WHISPER_RU_CODESWITCH_ARTIFACT),
+        languages: languages(&["ru", "en"]),
         accepts_language_hint: true,
-        supports_language_detection: false,
+        supports_language_detection: true,
     },
     ModelDefinition {
         id: TranscriptionModelId::GraniteSpeech5,

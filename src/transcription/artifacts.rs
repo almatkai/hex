@@ -321,15 +321,15 @@ pub(super) const GIGAAM_KK_RU_MIX_ARTIFACT: GgufArtifact = GgufArtifact {
     architecture: "gigaam",
     variant: Cow::Borrowed("gigaam-multilingual-v2-e2e-rnnt"),
 };
-// shyngys879's Kazakh fine-tune of Whisper large-v3-turbo (Apache-2.0),
-// converted to GGUF by Figmapng.
-pub(super) const BULBUL_KAZAKH_WHISPER_ARTIFACT: GgufArtifact = GgufArtifact {
-    filename: Cow::Borrowed("kazakh-whisper-large-v3-turbo-Q8_0.gguf"),
+// coriollon's fine-tune of Whisper large-v3-turbo for Russian with English tech
+// terms (Apache-2.0), converted to GGUF by hellohugme.
+pub(super) const WHISPER_RU_CODESWITCH_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("whisper-turbo-ru-codeswitch-Q8_0.gguf"),
     stored_as: None,
-    revision: "57345f822bbfda5c77f56eca800d393400120b76",
-    repository: "Figmapng/bulbul-kazakh-whisper-large-v3-turbo-gguf",
-    bytes: 886_381_440,
-    sha256: Cow::Borrowed("f9a7c6b44a6567a45c1eb401359dfedb1c5d105352a8b40330ef24a70b47455f"),
+    revision: "6f8ad552585b478fd8c2fefc5ad2d33104b31cd3",
+    repository: "hellohugme/whisper-large-v3-turbo-russian-codeswitch-gguf",
+    bytes: 886_381_920,
+    sha256: Cow::Borrowed("2d30d614e1dafa7710e9b2d9067fcf67757d7da4f6be7c98bc2b9e510abcbac5"),
     architecture: "whisper",
     variant: Cow::Borrowed("whisper-large-v3-turbo"),
 };

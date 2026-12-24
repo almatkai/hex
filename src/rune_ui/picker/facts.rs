@@ -245,7 +245,7 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
             tr("Like GigaAM-Dev, but it drops more words in English. A small download")
         }
         M::GigaAmKkRuMix => tr("Kazakh mixed with Russian. For non-commercial use only"),
-        M::BulbulKazakhWhisper => tr("Whisper, tuned for Kazakh"),
+        M::WhisperRuCodeswitch => tr("Whisper, tuned for Russian with English tech terms"),
         M::GigaAmV3 => tr("Russian, with punctuation. A small download"),
         M::NbWhisperMedium => tr("Whisper, tuned for Norwegian by its National Library"),
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),

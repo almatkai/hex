@@ -358,13 +358,13 @@ and does not ship the weights.
 
 License: https://creativecommons.org/licenses/by-nc/4.0/
 
-## Bulbul Kazakh Whisper
+## Whisper Turbo ru code-switch
 
-shyngys879's Kazakh fine-tune of Whisper large-v3-turbo
-(`shyngys879/kazakh-whisper-large-v3-turbo`), converted to GGUF by Figmapng and
-quantized to Q8_0. The Apache License 2.0.
-Hex downloads `kazakh-whisper-large-v3-turbo-Q8_0.gguf` from
-https://huggingface.co/Figmapng/bulbul-kazakh-whisper-large-v3-turbo-gguf/tree/57345f822bbfda5c77f56eca800d393400120b76
+coriollon's fine-tune of Whisper large-v3-turbo for Russian with English tech
+terms (`coriollon/whisper-large-v3-turbo-russian-codeswitch`), converted to GGUF
+by hellohugme and quantized to Q8_0. The Apache License 2.0.
+Hex downloads `whisper-turbo-ru-codeswitch-Q8_0.gguf` from
+https://huggingface.co/hellohugme/whisper-large-v3-turbo-russian-codeswitch-gguf/tree/6f8ad552585b478fd8c2fefc5ad2d33104b31cd3
 and does not ship the weights.
 
 License: https://www.apache.org/licenses/LICENSE-2.0
