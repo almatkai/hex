@@ -369,6 +369,42 @@ and does not ship the weights.
 
 License: https://www.apache.org/licenses/LICENSE-2.0
 
+## K5 Kazakh-Russian
+
+alibiserikbay's fine-tune of ai-sage's GigaAM Multilingual Large CTC (MIT,
+Copyright (c) 2024 GigaChat Team) for Kazakh and Russian
+(`alibiserikbay/k5-kazakh-russian-stt`), converted to GGUF and quantized to Q8_0.
+Creative Commons Attribution-ShareAlike 4.0. The original's `LICENSES.md` lists
+its training data and their attributions.
+Hex downloads `k5-kazakh-russian-stt-Q8_0.gguf` from
+https://huggingface.co/almatkai/k5-kazakh-russian-stt-gguf/tree/2b482d4e5eab13388e30d92f48a338ab7b01b0b8
+and does not ship the weights.
+
+License: https://creativecommons.org/licenses/by-sa/4.0/
+
+## Qazaq-Whisper-ASR
+
+The International Qazaq Language Society's Kazakh fine-tune of Whisper
+large-v3-turbo (`InternationalQazaqLanguageSociety/Qazaq-Whisper-ASR`), converted
+to GGUF and quantized to Q8_0. Creative Commons Attribution-NonCommercial 4.0:
+**non-commercial use only**.
+Hex downloads `Qazaq-Whisper-ASR-Q8_0.gguf` from
+https://huggingface.co/almatkai/Qazaq-Whisper-ASR-gguf/tree/bd655850cae94695f2bb64ba9431fe42f15649fc
+and does not ship the weights.
+
+License: https://creativecommons.org/licenses/by-nc/4.0/
+
+## Whisper large-v3 Tulpar
+
+olzhasAl's Kazakh fine-tune of Whisper large-v3
+(`olzhasAl/whisper-large-v3-tulpar`), converted to GGUF and quantized to Q8_0.
+The Apache License 2.0.
+Hex downloads `whisper-large-v3-tulpar-Q8_0.gguf` from
+https://huggingface.co/almatkai/whisper-large-v3-tulpar-gguf/tree/1e3ac29a935df1a90ebc53af1031c7620d8a262d
+and does not ship the weights.
+
+License: https://www.apache.org/licenses/LICENSE-2.0
+
 ## GigaAM v3
 
 ai-sage's GigaAM v3 e2e RNN-T (`ai-sage/GigaAM-v3`), Russian only, converted to

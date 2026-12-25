@@ -17,12 +17,14 @@ use super::artifacts::{
     GIGAAM_MULTILINGUAL_V2_ARTIFACT, GIGAAM_MULTILINGUAL_V2_LANGUAGES,
     GIGAAM_MULTILINGUAL_V2_RUEN_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GIGAAM_V4_ARTIFACT,
     GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT,
-    KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT,
-    NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT,
-    PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
-    PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
-    QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
-    WHISPER_ARTIFACT, WHISPER_RU_CODESWITCH_ARTIFACT,
+    K5_KAZAKH_RUSSIAN_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT,
+    NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES,
+    NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
+    PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
+    PARAKEET_V3_LANGUAGES, QAZAQ_WHISPER_ARTIFACT, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT,
+    QWEN_LANGUAGES, QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT,
+    UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT, WHISPER_RU_CODESWITCH_ARTIFACT,
+    WHISPER_TULPAR_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -227,6 +229,17 @@ impl ModelDefinition {
         // so intra-sentential Mandarin-English code-switching preserves English
         // tokens instead of transliterating them into Hanzi.
         if language == "zh"
+            && matches!(
+                &self.runtime,
+                ModelRuntime::Gguf(artifact) if artifact.architecture == "qwen3_asr"
+            )
+        {
+            return None;
+        }
+        // Qwen3-ASR's prompt names 30 languages and Kazakh isn't one: the
+        // runtime refuses `kk`, which an imported Kazakh fine-tune hears
+        // unprompted.
+        if language == "kk"
             && matches!(
                 &self.runtime,
                 ModelRuntime::Gguf(artifact) if artifact.architecture == "qwen3_asr"
@@ -797,6 +810,23 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: false,
     },
     ModelDefinition {
+        id: TranscriptionModelId::K5KazakhRussian,
+        name: text("K5 Kazakh-Russian"),
+        // GigaAM Multilingual Large CTC's graph and size, so it keeps that
+        // model's figure.
+        realtime: "~116x",
+        // Hex's run covered 100 FLEURS clips a language: 7.8% WER in
+        // Kazakh, 6.7% in Russian and 13.3% in English, within noise of the
+        // original's.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&K5_KAZAKH_RUSSIAN_ARTIFACT),
+        languages: languages(&["kk", "ru", "en"]),
+        // A CTC head with no language input.
+        accepts_language_hint: false,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
         id: TranscriptionModelId::GigaAmMultilingualMlx,
         // The same weights as the GGUF entry above, run by MLX on Apple
         // Silicon (Labs; docs/plans/gigaam-mlx.md), so the two compare
@@ -858,6 +888,37 @@ pub const MODELS: &[ModelDefinition] = &[
         streams: false,
         runtime: gguf(&WHISPER_RU_CODESWITCH_ARTIFACT),
         languages: languages(&["ru", "en"]),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::QazaqWhisper,
+        name: text("Qazaq-Whisper-ASR"),
+        // Whisper large-v3-turbo's architecture and size, so it keeps that
+        // model's figure.
+        realtime: "~19x",
+        // Hex's run covered 100 FLEURS clips a language: 11.2% WER in
+        // Kazakh and 7.2% in Russian with Auto, and 5.9% in English with its
+        // language set (12.3% with Auto).
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&QAZAQ_WHISPER_ARTIFACT),
+        languages: languages(&["kk", "ru", "en"]),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::WhisperTulpar,
+        name: text("Whisper large-v3 Tulpar"),
+        // On an RTX 3050 (Vulkan) it ran at 0.58 times the speed of a Whisper
+        // large-v3-turbo fine-tune (15x and 26x real time).
+        realtime: "~11x",
+        // Hex's run covered 100 FLEURS clips a language: 11.5% WER in
+        // Kazakh, 6.5% in Russian and 4.2% in English with the language set.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&WHISPER_TULPAR_ARTIFACT),
+        languages: languages(&["kk", "ru", "en"]),
         accepts_language_hint: true,
         supports_language_detection: true,
     },
