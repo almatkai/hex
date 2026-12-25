@@ -28,12 +28,29 @@ Installed Hex (src/updater/fork.rs)
   doesn't verify against `KEY` in `src/updater/fork.rs`, on every OS, before
   it runs. Whoever could change a release still can't make Hex run their file.
 - Windows needs no Authenticode and macOS no Developer ID: the fork has
-  neither. macOS still requires an intact ad-hoc signature named
-  `anomaly.hex`.
+  neither. macOS still requires an intact signature named `anomaly.hex`.
 - The private key is `secrets/update-signing.key` (git-ignored). **Back it up
   somewhere safe and never commit it.** Losing it strands every installed copy
   on its current version; whoever has it can push updates to every user.
   `hex release-keygen --key <path>` made it once; it refuses to overwrite.
+
+## How a Mac keeps its permissions across updates
+
+macOS remembers Microphone, Accessibility and Screen Recording against an app's
+code signature. Through 3.9.1-fork.5 releases were ad-hoc signed, and each
+build's ad-hoc signature is its own, so every update was a new app to macOS and
+lost all three. `scripts/build-app.sh` now signs every release with one
+self-signed certificate (`scripts/macos-fork-signing.sh`), so what macOS
+remembers stays true: `identifier "anomaly.hex" and certificate leaf = H"…"`.
+
+- `app/fork-signing.pem` is the certificate, valid until 2056.
+- `secrets/macos-signing.key`, in the Mac checkout, is its private key
+  (git-ignored). **Back it up and never commit it.** With another key, every
+  Mac asks for its permissions once more. A release build stops without it; a
+  local build falls back to ad-hoc signing.
+- The first update from an ad-hoc signed version (fork.5 or older) still asks
+  one last time.
+- `scripts/test-fork-signing.sh` checks that two builds stay one app to macOS.
 
 ## Installing for the first time
 
@@ -54,7 +71,8 @@ Installed Hex (src/updater/fork.rs)
 2. `$env:GH_TOKEN` with write access to the repository (never printed).
 3. `secrets/update-signing.key` and `secrets/antigravity-client-secret.txt`
    here, and the Antigravity secret in the Mac checkout's `secrets/`.
-4. The Mac reachable over Tailscale (`almat@100.67.107.38`, checkout
+4. `secrets/macos-signing.key` in the Mac checkout (see above).
+5. The Mac reachable over Tailscale (`almat@100.67.107.38`, checkout
    `~/Desktop/code/hex`, clean), with Xcode.
 
 ## Usage

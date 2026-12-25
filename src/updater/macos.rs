@@ -1,6 +1,6 @@
 //! macOS installs: a `Hex.app` this user can replace updates itself. The
 //! update ZIP, checked against the fork's ed25519 signature, is unpacked
-//! beside the installed bundle (same volume), its ad-hoc code signature must
+//! beside the installed bundle (same volume), its code signature must
 //! be intact and name `anomaly.hex`, and on "Restart to update" (or quit) the
 //! two bundles swap atomically (`renamex_np` with `RENAME_SWAP`). The old
 //! bundle stays beside it until the new version launches and removes it; a
@@ -25,12 +25,14 @@ use super::staging::{self, PREFIX};
 pub const TARGET: &str = "macos-arm64";
 pub const DOWNLOAD_TARGET: &str = "macos-arm64-dmg";
 const BUNDLE_ID: &str = "anomaly.hex";
-/// The fork's releases are ad-hoc signed, with no Developer ID: the bundle
-/// must still carry an intact signature identified as `anomaly.hex`. The
-/// archive itself was checked against the fork's ed25519 signature
-/// (`super::fork`) before it was unpacked. (Upstream reads Anomaly's
-/// Developer ID requirement from `app/update-requirement.txt`, which no fork
-/// release could satisfy.)
+/// The fork has no Developer ID: the bundle must still carry an intact
+/// signature identified as `anomaly.hex`. Releases are signed with the fork's
+/// own certificate (`scripts/macos-fork-signing.sh`), which keeps macOS
+/// permissions across updates; it isn't required here, so a lost key can't
+/// strand installed copies. The archive itself was checked against the fork's
+/// ed25519 signature (`super::fork`) before it was unpacked. (Upstream reads
+/// Anomaly's Developer ID requirement from `app/update-requirement.txt`,
+/// which no fork release could satisfy.)
 const REQUIREMENT: &str = "identifier \"anomaly.hex\"";
 
 /// An unpacked, verified bundle and the installed bundle it replaces.
@@ -318,8 +320,8 @@ mod tests {
     fn only_the_expected_signature_identity_and_version_pass() {
         let root = temporary("verify");
         let app = bundle(&root, BUNDLE_ID, "9.9.9");
-        // The fork's releases are ad-hoc signed: an intact signature named
-        // anomaly.hex satisfies the update requirement.
+        // Any intact signature named anomaly.hex satisfies the update
+        // requirement; scripts/test-fork-signing.sh covers the certificate's.
         verify_bundle(&app, "9.9.9", REQUIREMENT).unwrap();
         assert!(verify_bundle(&app, "9.9.8", "identifier \"anomaly.hex\"").is_err());
         let other = bundle(&root.join("other"), "com.kitlangton.hex2", "9.9.9");

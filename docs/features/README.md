@@ -1679,7 +1679,8 @@ Hex checks the release service            // maintain.updates
 ├── Fork feed (updater/fork.rs; docs/releasing-fork.md) -> manifest from GitHub Releases
 │   almatkai/hex `channel-<channel>/<channel>.json`, never anoma.ly
 ├── Direct install -> download (resumable) -> size + SHA-256 -> fork ed25519 `<target>-sig` -> stage
-│   ├── macOS -> unpack beside Hex.app -> intact ad-hoc signature named anomaly.hex
+│   ├── macOS -> unpack beside Hex.app -> intact signature named anomaly.hex; the fork
+│   │   certificate keeps macOS permissions across updates (scripts/macos-fork-signing.sh)
 │   ├── Windows -> hex.exe and hex.com each signature-checked -> new version directory
 │   ├── Linux -> new version directory, `current` switched
 │   ├── Staged -> checks continue; Restart to update stays offered meanwhile
