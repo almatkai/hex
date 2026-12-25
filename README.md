@@ -181,6 +181,9 @@ Settings' picker offers more, among others:
 - GigaAM-Dev and GigaAM-Dev-10K: GigaAM v4, tuned for IT terms
 - GigaAM kk-ru mix: Kazakh mixed with Russian, for non-commercial use only
 - Whisper Turbo ru code-switch: Whisper, tuned for Russian with English tech terms
+- K5 Kazakh-Russian: Kazakh and Russian, without punctuation
+- Whisper large-v3 Tulpar: the full-size Whisper, tuned for Kazakh
+- Qazaq-Whisper-ASR: Whisper, tuned for Kazakh, for non-commercial use only
 - Granite Speech 5.0: IBM's model, seven languages, with punctuation
 - one-language models: ivrit.ai Whisper for Hebrew, NB-Whisper for Norwegian, KB-Whisper for Swedish, QwenCleo-ASR for Egyptian
   Arabic

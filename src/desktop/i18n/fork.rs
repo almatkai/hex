@@ -20,6 +20,9 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", ["Jak GigaAM-Dev, ale gubi więcej słów po angielsku. Mały plik", "与 GigaAM-Dev 类似，但英语漏词更多。下载较小", "GigaAM-Devと同様ですが、英語で抜ける単語が増えます。ダウンロードは小さめ", "Wie GigaAM-Dev, lässt aber im Englischen mehr Wörter aus. Ein kleiner Download", "Como GigaAM-Dev, pero omite más palabras en inglés. Una descarga pequeña", "Як GigaAM-Dev, але пропускає більше слів англійською. Мале завантаження"]),
     ("Kazakh mixed with Russian. For non-commercial use only", ["Kazachski przeplatany rosyjskim. Tylko do użytku niekomercyjnego", "夹杂俄语的哈萨克语。仅限非商业用途", "ロシア語が混ざるカザフ語。非商用利用のみ", "Kasachisch, mit Russisch gemischt. Nur für nicht kommerzielle Nutzung", "Kazajo mezclado con ruso. Solo para uso no comercial", "Казахська впереміш із російською. Лише для некомерційного використання"]),
     ("Whisper, tuned for Russian with English tech terms", ["Whisper dostrojony do rosyjskiego z angielskimi terminami technicznymi", "针对夹杂英语技术术语的俄语调优的 Whisper", "英語の技術用語が混ざるロシア語向けに調整したWhisper", "Whisper, auf Russisch mit englischen Fachbegriffen abgestimmt", "Whisper, ajustado para el ruso con términos técnicos en inglés", "Whisper, налаштований для російської з англійськими технічними термінами"]),
+    ("Kazakh and Russian, and some English, without punctuation", ["Kazachski i rosyjski oraz trochę angielskiego, bez interpunkcji", "哈萨克语和俄语，略懂英语，无标点", "カザフ語とロシア語、英語も少し。句読点なし", "Kasachisch und Russisch, etwas Englisch, ohne Zeichensetzung", "Kazajo y ruso, y algo de inglés, sin puntuación", "Казахська й російська, трохи англійської, без розділових знаків"]),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", ["Whisper dostrojony do kazachskiego. Tylko do użytku niekomercyjnego", "针对哈萨克语调优的 Whisper。仅限非商业用途", "カザフ語向けに調整したWhisper。非商用利用のみ", "Whisper, auf Kasachisch abgestimmt. Nur für nicht kommerzielle Nutzung", "Whisper, ajustado para el kazajo. Solo para uso no comercial", "Whisper, налаштований для казахської. Лише для некомерційного використання"]),
+    ("The full-size Whisper, tuned for Kazakh. A big download", ["Pełny Whisper dostrojony do kazachskiego. Duży plik", "针对哈萨克语调优的完整版 Whisper。下载较大", "カザフ語向けに調整したフルサイズのWhisper。ダウンロードは大きめ", "Das Whisper in voller Größe, auf Kasachisch abgestimmt. Ein großer Download", "El Whisper completo, ajustado para el kazajo. Una descarga grande", "Повний Whisper, налаштований для казахської. Велике завантаження"]),
 ];
 
 #[rustfmt::skip]
@@ -39,6 +42,9 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Comme GigaAM-Dev, mais il oublie plus de mots en anglais. Un petit téléchargement"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Kazakh mêlé de russe. Pour un usage non commercial uniquement"),
     ("Whisper, tuned for Russian with English tech terms", "Whisper, adapté au russe avec des termes techniques anglais"),
+    ("Kazakh and Russian, and some English, without punctuation", "Kazakh et russe, et un peu d'anglais, sans ponctuation"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, adapté au kazakh. Pour un usage non commercial uniquement"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "Le Whisper complet, adapté au kazakh. Un gros téléchargement"),
 ];
 
 #[rustfmt::skip]
@@ -58,6 +64,9 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Como o GigaAM-Dev, mas omite mais palavras em inglês. Um download pequeno"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Cazaque misturado com russo. Somente para uso não comercial"),
     ("Whisper, tuned for Russian with English tech terms", "Whisper, ajustado para o russo com termos técnicos em inglês"),
+    ("Kazakh and Russian, and some English, without punctuation", "Cazaque e russo, e um pouco de inglês, sem pontuação"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, ajustado para o cazaque. Somente para uso não comercial"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "O Whisper completo, ajustado para o cazaque. Um download grande"),
 ];
 
 #[rustfmt::skip]
@@ -77,6 +86,9 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Как GigaAM-Dev, но чаще теряет слова в английском. Небольшая загрузка"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Казахский вперемешку с русским. Только для некоммерческого использования"),
     ("Whisper, tuned for Russian with English tech terms", "Whisper, дообученный на русском с английскими IT-терминами"),
+    ("Kazakh and Russian, and some English, without punctuation", "Казахский и русский, немного английского, без пунктуации"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, дообученный на казахском. Только для некоммерческого использования"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "Полный Whisper, дообученный на казахском. Большая загрузка"),
 ];
 
 #[rustfmt::skip]
@@ -96,6 +108,9 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Mint a GigaAM-Dev, de angolul több szót hagy ki. Kis letöltés"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Orosszal kevert kazah. Csak nem kereskedelmi használatra"),
     ("Whisper, tuned for Russian with English tech terms", "Angol szakszavakkal kevert oroszra hangolt Whisper"),
+    ("Kazakh and Russian, and some English, without punctuation", "Kazah és orosz, valamennyi angol, írásjelek nélkül"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Kazah nyelvre hangolt Whisper. Csak nem kereskedelmi használatra"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "A teljes méretű Whisper, kazah nyelvre hangolva. Nagy letöltés"),
 ];
 
 #[rustfmt::skip]
@@ -115,6 +130,9 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "GigaAM-Dev gibi, ama İngilizcede daha çok kelime atlar. Küçük bir indirme"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Rusçayla karışık Kazakça. Yalnızca ticari olmayan kullanım için"),
     ("Whisper, tuned for Russian with English tech terms", "İngilizce teknik terimler içeren Rusçaya uyarlanmış Whisper"),
+    ("Kazakh and Russian, and some English, without punctuation", "Kazakça ve Rusça, biraz da İngilizce, noktalama işaretleri olmadan"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Kazakçaya uyarlanmış Whisper. Yalnızca ticari olmayan kullanım için"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "Kazakçaya uyarlanmış tam boy Whisper. Büyük bir indirme"),
 ];
 
 #[rustfmt::skip]
@@ -134,6 +152,9 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Come GigaAM-Dev, ma in inglese salta più parole. Un download leggero"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Kazako misto a russo. Solo per uso non commerciale"),
     ("Whisper, tuned for Russian with English tech terms", "Whisper, ottimizzato per il russo con termini tecnici inglesi"),
+    ("Kazakh and Russian, and some English, without punctuation", "Kazako e russo, e un po' di inglese, senza punteggiatura"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, ottimizzato per il kazako. Solo per uso non commerciale"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "Il Whisper completo, ottimizzato per il kazako. Un download pesante"),
 ];
 
 #[rustfmt::skip]
@@ -153,4 +174,7 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("Like GigaAM-Dev, but it drops more words in English. A small download", "Zoals GigaAM-Dev, maar laat in het Engels meer woorden weg. Een kleine download"),
     ("Kazakh mixed with Russian. For non-commercial use only", "Kazachs gemengd met Russisch. Alleen voor niet-commercieel gebruik"),
     ("Whisper, tuned for Russian with English tech terms", "Whisper, afgestemd op Russisch met Engelse vaktermen"),
+    ("Kazakh and Russian, and some English, without punctuation", "Kazachs en Russisch, en wat Engels, zonder interpunctie"),
+    ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, afgestemd op het Kazachs. Alleen voor niet-commercieel gebruik"),
+    ("The full-size Whisper, tuned for Kazakh. A big download", "De volledige Whisper, afgestemd op het Kazachs. Een grote download"),
 ];

@@ -333,6 +333,46 @@ pub(super) const WHISPER_RU_CODESWITCH_ARTIFACT: GgufArtifact = GgufArtifact {
     architecture: "whisper",
     variant: Cow::Borrowed("whisper-large-v3-turbo"),
 };
+// alibiserikbay's K5, a GigaAM Multilingual Large CTC fine-tune for Kazakh and
+// Russian (CC BY-SA 4.0), from alibiserikbay/k5-kazakh-russian-stt at 57c3dee1.
+// Converted with transcribe.cpp's GigaAM converter and quantized to Q8_0.
+pub(super) const K5_KAZAKH_RUSSIAN_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("k5-kazakh-russian-stt-Q8_0.gguf"),
+    stored_as: None,
+    revision: "2b482d4e5eab13388e30d92f48a338ab7b01b0b8",
+    repository: "almatkai/k5-kazakh-russian-stt-gguf",
+    bytes: 711_746_144,
+    sha256: Cow::Borrowed("ef8709535c0db2695aebeff935cd81f361f854daf4b4643698a3d3c385fc1560"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-multilingual-large-ctc"),
+};
+// The International Qazaq Language Society's Kazakh fine-tune of Whisper
+// large-v3-turbo, from InternationalQazaqLanguageSociety/Qazaq-Whisper-ASR at
+// b01b8693. Converted with transcribe.cpp's Whisper converter and quantized to
+// Q8_0. CC BY-NC 4.0: non-commercial use only, which its blurb says.
+pub(super) const QAZAQ_WHISPER_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("Qazaq-Whisper-ASR-Q8_0.gguf"),
+    stored_as: None,
+    revision: "bd655850cae94695f2bb64ba9431fe42f15649fc",
+    repository: "almatkai/Qazaq-Whisper-ASR-gguf",
+    bytes: 886_382_048,
+    sha256: Cow::Borrowed("8f5ad3706564a613697264511420e5d95d0a48357cb1c140ed12d987f2833938"),
+    architecture: "whisper",
+    variant: Cow::Borrowed("whisper-large-v3-turbo"),
+};
+// olzhasAl's Kazakh fine-tune of the full Whisper large-v3 (Apache-2.0), from
+// olzhasAl/whisper-large-v3-tulpar at a87c8df9. Converted with transcribe.cpp's
+// Whisper converter and quantized to Q8_0.
+pub(super) const WHISPER_TULPAR_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("whisper-large-v3-tulpar-Q8_0.gguf"),
+    stored_as: None,
+    revision: "1e3ac29a935df1a90ebc53af1031c7620d8a262d",
+    repository: "almatkai/whisper-large-v3-tulpar-gguf",
+    bytes: 1_668_741_152,
+    sha256: Cow::Borrowed("82456f48fe68f18287856174ef5fd84d76ac5162ebb2a1f761ef8c5a42803a94"),
+    architecture: "whisper",
+    variant: Cow::Borrowed("whisper-large-v3"),
+};
 // ai-sage's GigaAM v3 e2e RNN-T (MIT), Russian only, cased and punctuated.
 // Hex converted the `v3_e2e_rnnt` checkpoint that salute-developers/GigaAM
 // at 6e4b027c downloads and checks (MD5 2730de75…) with transcribe.cpp

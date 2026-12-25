@@ -54,6 +54,7 @@ pub enum TranscriptionModelId {
     GigaAmV3,
     GigaAmV4,
     GigaAmMultilingual,
+    K5KazakhRussian,
     GigaAmMultilingualV2,
     GigaAmMultilingualV2RuEn,
     GigaAmDev,
@@ -65,6 +66,8 @@ pub enum TranscriptionModelId {
     NbWhisperMedium,
     KbWhisperMedium,
     WhisperRuCodeswitch,
+    QazaqWhisper,
+    WhisperTulpar,
     GraniteSpeech5,
     AppleSpeech,
     Custom(CustomModelId),
@@ -107,6 +110,7 @@ impl TranscriptionModelId {
             Self::GigaAmV3 => "gigaam_v3",
             Self::GigaAmV4 => "gigaam_v4",
             Self::GigaAmMultilingual => "gigaam_multilingual",
+            Self::K5KazakhRussian => "k5_kazakh_russian",
             Self::GigaAmMultilingualV2 => "gigaam_multilingual_v2",
             Self::GigaAmMultilingualV2RuEn => "gigaam_multilingual_v2_ruen",
             Self::GigaAmDev => "gigaam_dev",
@@ -116,6 +120,8 @@ impl TranscriptionModelId {
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::WhisperRuCodeswitch => "whisper_ru_codeswitch",
+            Self::QazaqWhisper => "qazaq_whisper",
+            Self::WhisperTulpar => "whisper_tulpar",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
@@ -168,10 +174,13 @@ impl FromStr for TranscriptionModelId {
             "gigaam_dev_10k" => Ok(Self::GigaAmDev10K),
             "gigaam_kk_ru_mix" => Ok(Self::GigaAmKkRuMix),
             "gigaam_multilingual" => Ok(Self::GigaAmMultilingual),
+            "k5_kazakh_russian" => Ok(Self::K5KazakhRussian),
             "gigaam_multilingual_mlx" => Ok(Self::GigaAmMultilingualMlx),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "whisper_ru_codeswitch" => Ok(Self::WhisperRuCodeswitch),
+            "qazaq_whisper" => Ok(Self::QazaqWhisper),
+            "whisper_tulpar" => Ok(Self::WhisperTulpar),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
@@ -1545,7 +1554,8 @@ mod tests {
     #[test]
     fn kazakh_russian_english_fine_tunes_are_offered_without_a_badge() {
         use TranscriptionModelId::{
-            GigaAmDev, GigaAmDev10K, GigaAmKkRuMix, GigaAmMultilingualV2RuEn, WhisperRuCodeswitch,
+            GigaAmDev, GigaAmDev10K, GigaAmKkRuMix, GigaAmMultilingualV2RuEn, K5KazakhRussian,
+            QazaqWhisper, WhisperRuCodeswitch, WhisperTulpar,
         };
         for (id, language, hint) in [
             // Its Russian prompt is the one the fine-tune changed.
@@ -1555,6 +1565,9 @@ mod tests {
             (GigaAmDev, "ru", None),
             (GigaAmDev10K, "en", None),
             (WhisperRuCodeswitch, "ru", Some("ru")),
+            (K5KazakhRussian, "kk", None),
+            (QazaqWhisper, "kk", Some("kk")),
+            (WhisperTulpar, "kk", Some("kk")),
         ] {
             let model = definition(id);
             assert_eq!(model.runtime_language_hint(language), hint, "{id:?}");
@@ -1842,6 +1855,9 @@ mod tests {
             (TranscriptionModelId::Qwen3Asr06B, "qwen3_asr06_b"),
             (TranscriptionModelId::Qwen3Asr17B, "qwen3_asr_1_7b"),
             (TranscriptionModelId::QwenCleoAsr17B, "qwencleo_asr_1_7b"),
+            (TranscriptionModelId::K5KazakhRussian, "k5_kazakh_russian"),
+            (TranscriptionModelId::QazaqWhisper, "qazaq_whisper"),
+            (TranscriptionModelId::WhisperTulpar, "whisper_tulpar"),
             (
                 TranscriptionModelId::IvritWhisperLargeV3Turbo,
                 "ivrit_whisper_large_v3_turbo",
@@ -2315,7 +2331,9 @@ mod tests {
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
                 KbWhisperMedium,
-                WhisperRuCodeswitch
+                WhisperRuCodeswitch,
+                QazaqWhisper,
+                WhisperTulpar
             ]
         );
         assert_eq!(
