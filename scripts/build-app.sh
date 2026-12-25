@@ -3,20 +3,30 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/scripts/macos-signing.sh"
+. "$root/scripts/macos-fork-signing.sh"
 # HEX_TEST_BUILD=1 builds the CI test app: ad-hoc signed, under its own
 # name and bundle ID so it installs beside the released Hex and never
 # touches its permissions; it never checks for updates.
 # HEX_LOCAL_BUILD=1 marks a build made from a checkout for its owner's own
 # machine (Developer ID signed as usual): it shows "Local build · updates off"
 # with its commit and never checks for or offers updates.
-# HEX_RELEASE_UNSIGNED=1 builds the release app (Hex, anomaly.hex) ad-hoc
-# signed: the Release workflow's build job, which holds no credentials. Its
-# sign-macos job signs it with the Developer ID (.github/release/sign-macos.sh).
+# HEX_RELEASE_UNSIGNED=1 builds the release app (Hex, anomaly.hex) without a
+# Developer ID, signed with the fork's own certificate so macOS keeps its
+# permissions across updates (scripts/macos-fork-signing.sh). Only a local
+# build may go without that key: it is then ad-hoc signed.
 if [ "${HEX_RELEASE_UNSIGNED:-}" = 1 ]; then
   team_id=
   identity=-
   app_name=Hex
   bundle_id=anomaly.hex
+  fork_certificate="$root/app/fork-signing.pem"
+  if ! fork_key=$(hex_fork_key "$root"); then
+    if [ "${HEX_LOCAL_BUILD:-}" != 1 ]; then
+      echo "secrets/macos-signing.key is missing: this release would lose every Mac's permissions (docs/releasing-fork.md)." >&2
+      exit 1
+    fi
+    echo "No secrets/macos-signing.key: ad-hoc signing, so macOS will ask for Hex's permissions again." >&2
+  fi
 elif [ "${HEX_TEST_BUILD:-}" = 1 ]; then
   team_id=
   identity=-
@@ -43,7 +53,9 @@ bundle="$root/target/app/$bundle_name"
 executable="$bundle/Contents/MacOS/$executable_name"
 
 sign() {
-  if [ "$identity" = - ]; then
+  if [ -n "${fork_key:-}" ]; then
+    codesign --force --timestamp=none --sign "$(hex_fork_identity "$fork_certificate")" "$@"
+  elif [ "$identity" = - ]; then
     codesign --force --sign - "$@"
   else
     codesign --force --timestamp --options runtime --sign "$identity" "$@"
@@ -124,9 +136,22 @@ xcrun actool "$root/app/AppIcon.icon" \
   --notices >&2
 cp "$icon_output/AppIcon.icns" "$icon_output/Assets.car" "$bundle/Contents/Resources/"
 
+if [ -n "${fork_key:-}" ]; then
+  trap hex_fork_keychain_close EXIT
+  trap 'exit 1' HUP INT TERM
+  hex_fork_keychain_open "$fork_key" "$fork_certificate"
+fi
 sign "$bundle/Contents/Library/HexMicrophone.driver"
 # The camera entitlement belongs to Hex as the helper's responsible process.
 sign --identifier "$bundle_id.scrawl-helper" "$bundle/Contents/MacOS/scrawl-helper"
 sign --entitlements "$root/.github/release/hex.entitlements" "$bundle"
 codesign --verify --deep --strict --verbose=2 "$bundle"
+if [ -n "${fork_key:-}" ]; then
+  # What macOS will remember for this build must be what it remembers for all.
+  codesign --verify -R="$(hex_fork_requirement "$bundle_id" "$fork_certificate")" "$bundle"
+  codesign -d -r- "$bundle" 2>/dev/null | grep -Fq "$(hex_fork_requirement "$bundle_id" "$fork_certificate")" || {
+    echo "The app's designated requirement is not the fork certificate's." >&2
+    exit 1
+  }
+fi
 echo "$bundle"

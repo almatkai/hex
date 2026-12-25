@@ -81,6 +81,8 @@ $checks['Antigravity client secret (secrets\)'] = (Test-Path $secretPath) -and (
 if (-not $SkipMac) {
     Invoke-Probe { & ssh -o ConnectTimeout=5 -o BatchMode=yes -n $MacHost "test -s $MacRepo/secrets/antigravity-client-secret.txt" } | Out-Null
     $checks["Mac reachable with the Antigravity secret ($MacHost)"] = ($LASTEXITCODE -eq 0)
+    Invoke-Probe { & ssh -o ConnectTimeout=5 -o BatchMode=yes -n $MacHost "test -s $MacRepo/secrets/macos-signing.key" } | Out-Null
+    $checks['Mac signing key (secrets/macos-signing.key on the Mac)'] = ($LASTEXITCODE -eq 0)
 }
 $tagExists = (git -C $RepoRoot tag -l $tagName) -or (Invoke-Probe { git -C $RepoRoot ls-remote --tags origin "refs/tags/$tagName" })
 $checks["Tag $tagName is new"] = -not $tagExists

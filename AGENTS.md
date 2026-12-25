@@ -66,6 +66,7 @@ HEX_UPDATE_LABS_JSON=1 scripts/check labs::web  # regenerate site/src/labs.json 
 cargo run -- status --json             # query running Hex over /control (docs/cli.md)
 cargo run -- app -- --snap /tmp/hex-settings.png --scene mac-settings --theme dark
 ./scripts/test-app-identity.sh         # macOS bundle identity check
+./scripts/test-fork-signing.sh         # macOS keeps permissions across updates
 ./scripts/test-install-linux-release.sh  # Linux installer + signature check (x86_64/aarch64)
 ```
 
