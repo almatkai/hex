@@ -104,8 +104,9 @@ internal val HoldDelay.label get() = when (this) {
     HoldDelay.Long -> R.string.hold_delay_long
 }
 
-/** Faster English dictation's download problem, on its Labs row and the Dictation page's line. */
-private fun fastEnglishProblem(problem: ModelStore.Problem) = when (problem) {
+/** A second model's download problem: Faster English dictation's, on its Labs row and the Dictation page's line, and a
+ * language's own ([OwnModelRow]). */
+internal fun fastEnglishProblem(problem: ModelStore.Problem) = when (problem) {
     ModelStore.Problem.Connection -> R.string.fast_english_no_connection
     ModelStore.Problem.Space -> R.string.fast_english_no_space
     ModelStore.Problem.Server -> R.string.fast_english_stopped
@@ -337,6 +338,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             practiceCard = it.boundsInWindow()
                             practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
                         }) { practice = it }
+                        OwnModelCard(automatic, listening)
                         Updates.HomeCard()
                         Card {
                             listOf(Page.Dictation, Page.Keyboard, Page.Privacy, Page.Labs).forEachIndexed { i, dest ->
@@ -405,6 +407,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 ModelStore.State.Available -> null
                             } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
+                            // Russian's and Kazakh's own models, the dictation language's first.
+                            for (own in ownModels(automatic)) { Rule(); OwnModelRow(own, listening) }
                         }
                     }
                     Page.Keyboard -> {

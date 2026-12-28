@@ -507,6 +507,23 @@ pub(super) fn focus_search(ui: &mut Ui) {
     ui.lab_store.search.focused = true;
 }
 
+/// `row`, a lab that offers a speech model, locked on while that model is the
+/// dictation model. A managed row already says so.
+fn model_row(ui: &Ui, row: Row) -> Row {
+    let Lab::Feature(feature) = row.lab else {
+        return row;
+    };
+    if row.locked || feature.managed().is_some() || feature.off_refusal(&ui.settings).is_none() {
+        return row;
+    }
+    Row {
+        locked: true,
+        about: tr("On while it is the dictation model. Choose another model to turn it off.")
+            .into(),
+        ..row
+    }
+}
+
 /// One lab's card.
 struct Row {
     lab: Lab,
@@ -1071,39 +1088,12 @@ fn rows(ui: &Ui) -> Vec<Row> {
     if caps.airpods_direct_capture {
         rows.push(row(Feature::AirPodsDirectCapture, Some(&MIC)));
     }
-    let ultra_locked = Feature::ParakeetUltra.managed().is_none()
-        && Feature::ParakeetUltra.off_refusal(&ui.settings).is_some();
-    let ultra = row(Feature::ParakeetUltra, None);
-    // A managed row already says so.
-    rows.push(if ultra.locked || !ultra_locked {
-        ultra
-    } else {
-        Row {
-            locked: true,
-            about: tr("On while it is the dictation model. Choose another model to turn it off.")
-                .into(),
-            ..ultra
-        }
-    });
+    rows.push(model_row(ui, row(Feature::ParakeetUltra, None)));
     // Apple Silicon builds with MLX only, so no other OS's golden changes.
     if Feature::GigaAmMlx.on_this_os() {
-        let mlx_locked = Feature::GigaAmMlx.managed().is_none()
-            && Feature::GigaAmMlx.off_refusal(&ui.settings).is_some();
-        let mlx = row(Feature::GigaAmMlx, None);
-        // A managed row already says so.
-        rows.push(if mlx.locked || !mlx_locked {
-            mlx
-        } else {
-            Row {
-                locked: true,
-                about: tr(
-                    "On while it is the dictation model. Choose another model to turn it off.",
-                )
-                .into(),
-                ..mlx
-            }
-        });
+        rows.push(model_row(ui, row(Feature::GigaAmMlx, None)));
     }
+    rows.push(model_row(ui, row(Feature::TinyAsr, None)));
     if caps.share_shortcut {
         rows.push(row(Feature::ShareShortcut, Some(&KEYBOARD)));
     }

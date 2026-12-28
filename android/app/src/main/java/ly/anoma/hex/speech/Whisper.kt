@@ -35,7 +35,7 @@ internal interface Recognizer {
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options))
+    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options, OwnModel.downloaded(app)))
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
@@ -55,7 +55,8 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
 }
 
 /** The one speech model in Hex's process, shared by the keyboard and Home. It loads when a dictation
- * starts (the downloaded model, else the bundled one, or Labs › Faster English dictation's for English),
+ * starts (the downloaded model, else the bundled one, Labs › Faster English dictation's for English, or Russian's or
+ * Kazakh's own once downloaded),
  * stays loaded between dictations and is freed after [KEEP_MS] without one, or when Android asks for
  * memory. Nothing runs while it waits. Loading one model frees the other. */
 internal object SpeechModel {
@@ -67,6 +68,11 @@ internal object SpeechModel {
     private var loaded: String? = null
     /** Faster English dictation's session, while it is the model loaded. */
     private var english = 0L
+    /** A language's own model, while it is the one loaded, and which. */
+    private var own = 0L
+    private var ownModel: OwnModel? = null
+    /** Whether libhextiny.so has been loaded in this process: until then nothing touches [Tiny]. */
+    @Volatile private var ownUsed = false
     /** Whether libhexenglish.so has been loaded in this process: until then nothing touches [Parakeet]. */
     @Volatile private var englishUsed = false
     /** Android's available memory below which an English dictation keeps today's model, when that is the one loaded,
@@ -113,7 +119,13 @@ internal object SpeechModel {
 
     @Synchronized fun prepare(app: Context, engine: Engine): Boolean {
         val before = opened
-        if (engine == Engine.Standard || openEnglish(app) != null) { load(app); ensurePool() }
+        val model = OwnModel.of(engine)
+        val unavailable = when {
+            model != null -> !openOwn(app, model)
+            engine == Engine.English -> openEnglish(app) != null
+            else -> true
+        }
+        if (unavailable) { load(app); ensurePool() }
         keep()
         return opened != before
     }
@@ -140,8 +152,9 @@ internal object SpeechModel {
     @Synchronized fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Decoded {
         val before = opened
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
-        val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
-            english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
+        val engine = engineFor(options, OwnModel.downloaded(app))
+        val decoded = transcribe(engine, pcm, count, { abandoned == job },
+            english = { audio, n -> OwnModel.of(engine)?.let { decodeOwn(app, it, audio, n, options.recognitionHints, job) } ?: openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
                 whisperPrompt(options.recognitionHints), job) })
         val ended = System.nanoTime()
@@ -184,6 +197,15 @@ internal object SpeechModel {
                 }
             }?.trim()
             ?.let(EnglishResult::Text) ?: EnglishResult.Failed
+    }
+
+    private fun decodeOwn(app: Context, model: OwnModel, pcm: ShortArray, count: Int, vocabulary: List<String>, job: Long): EnglishResult {
+        if (!openOwn(app, model)) return EnglishResult.Unavailable(Unready.LoadFailed)
+        decodeStarts()
+        val hints = vocabulary.takeIf { it.isNotEmpty() }?.map { it.encodeToByteArray() }?.toTypedArray()
+        val text = Tiny.decode(own, model.language.code, pcm, count, model.beam, hints, poolMask, job)?.decodeToString()?.trim()
+            ?: return EnglishResult.Failed
+        return if (text.isEmpty()) EnglishResult.Empty else EnglishResult.Text(text)
     }
 
     /** English's typing model, memory-mapped from the APK, for [SentenceEnds]: opened on the first English dictation. */
@@ -253,18 +275,18 @@ internal object SpeechModel {
 
     /** Ends [job]'s decode at whisper.cpp's next check (after an encoder pass or a token). Not under the lock,
      * which that decode holds. */
-    fun abort(job: Long) { abandoned = job; Whisper.abort(job); if (englishUsed) Parakeet.abort(job) }
+    fun abort(job: Long) { abandoned = job; Whisper.abort(job); if (englishUsed) Parakeet.abort(job); if (ownUsed) Tiny.abort(job) }
 
     /** Frees the model off the caller's thread (it may wait for a dictation in progress). */
     fun releaseSoon() { timer.execute(::release) }
 
-    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
+    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); freeOwn() }
 
     /** Returns whether the downloaded model is the one loaded. */
     private fun load(app: Context): Boolean {
         val path = ModelStore.small.installed(app)?.absolutePath
         if (handle != 0L && loaded == (path ?: "")) return path != null
-        unload(); freeEnglish()
+        unload(); freeEnglish(); freeOwn()
         if (path != null && open(app, path)) return true
         open(app, null)
         return false
@@ -288,7 +310,7 @@ internal object SpeechModel {
         if (english != 0L) return null
         val file = ModelStore.english.verified(app) ?: return EnglishResult.Unavailable(Unready.NoFile)
         if (handle != 0L && shortOfMemory(app)) return EnglishResult.Unavailable(Unready.LowMemory)
-        unload()
+        unload(); freeOwn()
         englishUsed = true
         english = Parakeet.load(file.absolutePath, threads)
         opened++
@@ -297,6 +319,24 @@ internal object SpeechModel {
     }
 
     private fun freeEnglish() { if (english != 0L) Parakeet.free(english); english = 0L }
+
+    /** Opens [model], freeing whichever other is loaded; false when it can't run, and the standard model does. It takes
+     * less memory than the standard one it frees, so a shortage is no reason to skip it. Its file is hashed once per
+     * process, like the faster English model's. */
+    private fun openOwn(app: Context, model: OwnModel): Boolean {
+        if (own != 0L && ownModel == model) return true
+        val file = model.store.verified(app) ?: return false
+        // A phone this library doesn't load on still dictates, with the standard model.
+        val vad = try { Tiny.vad(app) } catch (_: LinkageError) { null } ?: return false
+        unload(); freeEnglish(); freeOwn()
+        ownUsed = true
+        own = Tiny.load(file.absolutePath, vad.absolutePath, threads)
+        opened++
+        ownModel = model.takeIf { own != 0L }
+        return own != 0L
+    }
+
+    private fun freeOwn() { if (own != 0L) Tiny.free(own); own = 0L; ownModel = null }
 
     private fun shortOfMemory(app: Context): Boolean {
         // Debug builds only: "adb shell setprop log.tag.HexLowMemory DEBUG" acts out a shortage, to see the fallback.

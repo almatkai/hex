@@ -94,6 +94,7 @@ Source: "{#Console}"; DestDir: "{app}\versions\{#AppVersion}"; DestName: "hex.co
 Source: "{#Console}"; DestDir: "{app}\bin"; DestName: "hex.com"; Flags: ignoreversion
 #endif
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\third_party\tinyasr\LICENSE"; DestDir: "{app}"; DestName: "GPL-3.0.txt"; Flags: ignoreversion
 Source: "..\..\resources\windows\hex.ico"; DestDir: "{app}\uninstall"; Flags: ignoreversion
 
 [Icons]

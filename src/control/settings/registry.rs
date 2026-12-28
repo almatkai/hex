@@ -667,6 +667,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: GigaAM Multilingual on Apple's MLX in the Local transcription picker (Apple Silicon builds with MLX only); stays on while it is the dictation model",
     ),
     key(
+        "labs.tinyasr",
+        Kind::Bool,
+        "Labs: TinyASR's Russian and Kazakh models, small downloads that run on the CPU, in the Local transcription picker; stays on while one is the dictation model",
+    ),
+    key(
         "labs.standalone_special_keys",
         Kind::Bool,
         "Labs: shortcuts may use Menu, Pause, or Scroll Lock, alone or with modifiers (Linux); off puts such a shortcut back to its default",

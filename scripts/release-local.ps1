@@ -261,6 +261,9 @@ $manifest = [ordered]@{
 $manifestPath = Join-Path $dist "$Channel.json"
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 8), $Utf8)
 
+# TinyASR is built in, so the binaries are distributed under its licence.
+Copy-Item (Join-Path $PSScriptRoot '..\third_party\tinyasr\LICENSE') (Join-Path $dist 'GPL-3.0.txt')
+
 $sums = Get-ChildItem $dist -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | ForEach-Object {
     "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
 }

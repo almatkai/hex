@@ -22,9 +22,9 @@ use super::artifacts::{
     NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
     PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
     PARAKEET_V3_LANGUAGES, QAZAQ_WHISPER_ARTIFACT, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT,
-    QWEN_LANGUAGES, QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT,
-    UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT, WHISPER_RU_CODESWITCH_ARTIFACT,
-    WHISPER_TULPAR_ARTIFACT,
+    QWEN_LANGUAGES, QWENCLEO_ARTIFACT, TINYASR_KAZAKH_ARTIFACT, TINYASR_RUSSIAN_ARTIFACT,
+    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
+    WHISPER_RU_CODESWITCH_ARTIFACT, WHISPER_TULPAR_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -117,6 +117,9 @@ pub enum ModelRuntime {
     /// A directory of pinned files run by MLX (`gigaam_mlx`); Apple Silicon
     /// builds with the `mlx` feature only.
     Mlx(&'static MlxArtifact),
+    /// A directory of pinned files run by TinyASR on the CPU (`tiny_asr`),
+    /// on every OS (Labs; GPL-3.0).
+    TinyAsr(&'static MlxArtifact),
     AppleSpeech,
 }
 
@@ -179,13 +182,23 @@ impl GgufArtifact {
 impl ModelDefinition {
     /// A catalog GGUF model, or an import that is on, present, and unchanged.
     pub fn available(&self) -> bool {
-        self.available_where(crate::labs::k_quant_models(), crate::labs::parakeet_ultra())
+        self.available_where(
+            crate::labs::k_quant_models(),
+            crate::labs::parakeet_ultra(),
+            crate::labs::tinyasr(),
+        )
     }
 
-    /// [`available`] against `k_quants` and `parakeet_ultra` rather than this
-    /// process's Labs switches (Smaller model files, Parakeet Ultra), so a
-    /// test or `hex settings apply` can decide them from settings.
-    pub(crate) fn available_where(&self, k_quants: bool, parakeet_ultra: bool) -> bool {
+    /// [`available`] against `k_quants`, `parakeet_ultra`, and `tinyasr`
+    /// rather than this process's Labs switches (Smaller model files,
+    /// Parakeet Ultra, TinyASR), so a test or `hex settings apply` can decide
+    /// them from settings.
+    pub(crate) fn available_where(
+        &self,
+        k_quants: bool,
+        parakeet_ultra: bool,
+        tinyasr: bool,
+    ) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
@@ -196,6 +209,7 @@ impl ModelDefinition {
             (ModelRuntime::Gguf(_), _) => true,
             // Off wherever MLX isn't built in, whatever the saved toggle says.
             (ModelRuntime::Mlx(_), _) => crate::labs::gigaam_mlx(),
+            (ModelRuntime::TinyAsr(_), _) => tinyasr,
         }
     }
 
@@ -344,7 +358,9 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
-            ModelRuntime::Mlx(_) | ModelRuntime::AppleSpeech => VocabularyUse::None,
+            ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => {
+                VocabularyUse::None
+            }
         }
     }
 
@@ -405,7 +421,7 @@ impl ModelDefinition {
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
-            ModelRuntime::Mlx(artifact) => Some(artifact.bytes()),
+            ModelRuntime::Mlx(artifact) | ModelRuntime::TinyAsr(artifact) => Some(artifact.bytes()),
             ModelRuntime::AppleSpeech => None,
         }
     }
@@ -839,6 +855,35 @@ pub const MODELS: &[ModelDefinition] = &[
         runtime: ModelRuntime::Mlx(&GIGAAM_MULTILINGUAL_MLX_ARTIFACT),
         languages: languages(&["ru", "kk", "ky", "uz", "en"]),
         accepts_language_hint: false,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsrRussian,
+        // TinyASR (Labs; GPL-3.0), a 33 MB download that runs on the CPU.
+        // Never recommended: GigaAM makes fewer mistakes in Russian.
+        name: text("TinyASR Russian"),
+        realtime: "",
+        // Hex's run covered 150 FLEURS clips: 6.7% WER in Russian.
+        word_error_rate: None,
+        streams: false,
+        runtime: ModelRuntime::TinyAsr(&TINYASR_RUSSIAN_ARTIFACT),
+        // The file also holds English. Offering it would make English the
+        // default (`default_language`), and Russian speech then reads as none.
+        languages: languages(&["ru", "uk"]),
+        // It recognizes in exactly one language, always given.
+        accepts_language_hint: true,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsrKazakh,
+        name: text("TinyASR Kazakh"),
+        realtime: "",
+        // Hex's run covered 150 FLEURS clips: 8.0% WER in Kazakh.
+        word_error_rate: None,
+        streams: false,
+        runtime: ModelRuntime::TinyAsr(&TINYASR_KAZAKH_ARTIFACT),
+        languages: languages(&["kk", "ky"]),
+        accepts_language_hint: true,
         supports_language_detection: false,
     },
     ModelDefinition {

@@ -114,6 +114,9 @@ impl Feature {
             Self::GigaAmMlx => {
                 "Offer GigaAM Multilingual on Apple's MLX, beside its GGUF build, in the Local transcription picker"
             }
+            Self::TinyAsr => {
+                "Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card"
+            }
             Self::StandaloneSpecialKeys if cfg!(target_os = "windows") => {
                 "Use Insert, Home, End, Page Up, or Page Down as a shortcut by itself"
             }

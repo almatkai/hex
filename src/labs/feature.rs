@@ -336,6 +336,7 @@ define_features! {
     // MLX runs only on Apple Silicon's Metal, and only in a build with the
     // `mlx` cargo feature (`on_this_os`, docs/plans/gigaam-mlx.md).
     GigaAmMlx => labs(gigaam_mlx), "gigaam-mlx", Models, Everyone, MACOS, 20261115;
+    TinyAsr => labs(tinyasr), "tinyasr", Models, Everyone, EVERY, 20261228;
     // Its switch lives with the listener's own settings, not `LabsSettings`.
     RemoteDictation => app(remote_dictation.enabled), "remote-dictation", Dictation, Everyone, EVERY, 20261115, extra: ["remote_dictation.port", "remote_dictation.process_transcripts"];
     RefinedNavigation => labs(refined_navigation), "refined-navigation", Dictation, Dev, EVERY, 20261222;
@@ -427,8 +428,8 @@ impl Feature {
         }
     }
 
-    /// Why turning this feature off is refused now: Parakeet Ultra and
-    /// GigaAM Multilingual (MLX) stay on while they are the dictation model,
+    /// Why turning this feature off is refused now: Parakeet Ultra,
+    /// GigaAM Multilingual (MLX), and TinyASR stay on while they are the dictation model,
     /// until a switch to another succeeds.
     pub fn off_refusal(self, settings: &AppSettings) -> Option<&'static str> {
         use crate::transcription::models::TranscriptionModelId;
@@ -439,6 +440,10 @@ impl Feature {
             (Self::GigaAmMlx, TranscriptionModelId::GigaAmMultilingualMlx) => Some(
                 "GigaAM Multilingual (MLX) is the dictation model; choose another model before turning it off",
             ),
+            (
+                Self::TinyAsr,
+                TranscriptionModelId::TinyAsrRussian | TranscriptionModelId::TinyAsrKazakh,
+            ) => Some("TinyASR is the dictation model; choose another model before turning it off"),
             _ => None,
         }
     }

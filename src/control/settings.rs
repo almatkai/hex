@@ -493,6 +493,11 @@ pub fn apply(
                 return Err(invalid(name, why));
             }
         }
+        "labs.tinyasr" if !candidate.labs.tinyasr => {
+            if let Some(why) = crate::labs::Feature::TinyAsr.off_refusal(settings) {
+                return Err(invalid(name, why));
+            }
+        }
         _ if name.starts_with("screenshots.") => {
             outputs::check(name, &candidate.screenshots)?;
         }

@@ -1,0 +1,25 @@
+# The Rust half of libhextiny.so (cpp/hextiny.cpp is the JNI half): TinyASR behind a small C interface that never
+# unwinds or aborts into the app. Built by cpp/CMakeLists.txt for aarch64-linux-android.
+[package]
+name = "hextiny"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+tinyasr = { path = "../../../../../third_party/tinyasr" }
+
+# Not a member of Hex's desktop workspace.
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# Unwinding, so a panic in the recognizer is caught here and the dictation falls back, instead of ending the keyboard.
+panic = "unwind"
+strip = "debuginfo"

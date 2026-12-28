@@ -149,6 +149,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::MeetingAsk => "lab-meeting-ask",
         Feature::AntigravityRewriting => "lab-antigravity-rewriting",
         Feature::GigaAmMlx => "lab-gigaam-mlx",
+        Feature::TinyAsr => "lab-tinyasr",
         Feature::RemoteDictation => "lab-remote-dictation",
         Feature::RefinedNavigation => "lab-refined-navigation",
     }

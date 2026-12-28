@@ -270,4 +270,10 @@ describing the bug or idea, and our agents usually turn it around fast.
 Diagnoses, redacted logs, or diff snippets are welcome in the issue; if your
 analysis shapes the fix, we credit you in the pull request that lands it.
 
-MIT licensed.
+## License
+
+Hex's own source is MIT licensed ([`LICENSE`](LICENSE)). This fork's built apps
+(APKs, `.exe`, `.app`) also contain [TinyASR](https://github.com/dkaraush/tinyasr)
+by dkaraush and contributors, so the **built apps are distributed under
+[GPL-3.0](third_party/tinyasr/LICENSE)**; their complete source is this
+repository. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
