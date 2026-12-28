@@ -73,7 +73,7 @@ fn usable(model: &ModelDefinition, language: &str) -> bool {
 #[derive(Serialize)]
 struct ModelEntry {
     id: String,
-    name: &'static str,
+    name: String,
     languages: Vec<&'static str>,
 }
 
@@ -102,11 +102,11 @@ fn status() -> Status {
                 .filter(|language| *language != AUTO_LANGUAGE)
                 .collect();
             let installed = languages.first().is_some_and(|language| {
-                models::is_installed(model, language) && models::is_verified(model)
+                models::is_installed(&model, language) && models::is_verified(&model)
             });
             installed.then(|| ModelEntry {
                 id: model.id.as_str().to_string(),
-                name: model.name,
+                name: model.name.to_string(),
                 languages,
             })
         })
@@ -133,7 +133,7 @@ fn resolve(
         .filter(|language| *language != AUTO_LANGUAGE)
         .ok_or("unsupported-language")?;
     let pick = |id: TranscriptionModelId| {
-        usable(models::definition(id), language).then(|| TranscriptionSelection {
+        usable(&models::definition(id), language).then(|| TranscriptionSelection {
             model: id,
             language: language.into(),
         })
