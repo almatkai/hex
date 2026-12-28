@@ -400,9 +400,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.phone_model),
                                 if (phoneModel?.title == inUse) null else stringResource(R.string.phone_model_now, inUse),
                                 phoneModel?.title ?: stringResource(R.string.settings_automatic), { open(Page.Models) })
-                            Rule()
-                            Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
-                                if (action != null) download else null)
+                            // The standard model's first download, until it is here; after that it is one of the models above.
+                            if (model != ModelStore.State.Ready) {
+                                Rule()
+                                Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
+                                    if (action != null) download else null)
+                            }
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
