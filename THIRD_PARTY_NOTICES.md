@@ -12,7 +12,7 @@ by Hex. Hex downloads every model on demand and does not ship the weights.
 
 TinyASR by dkaraush and contributors, GNU General Public License v3.0 or later,
 code and models. Source: https://github.com/dkaraush/tinyasr, commit
-39021c5372df3d311c9968583c60331e03ab097b, vendored unmodified in
+39021c5372df3d311c9968583c60331e03ab097b, its source vendored unmodified in
 [`third_party/tinyasr`](third_party/tinyasr) with the full licence text in its
 `LICENSE`.
 

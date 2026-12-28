@@ -369,7 +369,9 @@ fn catalog_found(
     let definition = super::models::definition(model);
     let (architecture, variant) = match &definition.runtime {
         ModelRuntime::Gguf(artifact) => (artifact.architecture, artifact.variant.to_string()),
-        ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => ("", String::new()),
+        ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => {
+            ("", String::new())
+        }
     };
     Found {
         path: path.to_path_buf(),

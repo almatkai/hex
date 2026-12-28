@@ -481,7 +481,9 @@ pub(super) const TINYASR_RUSSIAN_ARTIFACT: MlxArtifact = MlxArtifact {
             revision: TINYASR_REVISION,
             repository: TINYASR_REPOSITORY,
             bytes: 33_400_935,
-            sha256: Cow::Borrowed("5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"),
+            sha256: Cow::Borrowed(
+                "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+            ),
             architecture: "tinyasr",
             variant: Cow::Borrowed("en-ru-uk"),
         },

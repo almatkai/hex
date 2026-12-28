@@ -1308,17 +1308,19 @@ fn model_selection_where(
     let definition = crate::transcription::models::definition(id);
     let ultra = labs.parakeet_ultra;
     let tinyasr = labs.tinyasr;
-    crate::transcription::models::validate_where(&selection, k_quants, ultra, tinyasr).map_err(|error| {
-        let supported = if definition.languages.contains(&"*") {
-            "any language code Hex knows (en, de, fr, ja, …)".to_owned()
-        } else {
-            definition.languages.join(", ")
-        };
-        ControlError::new(
-            "invalid-value",
-            format!("{error}; {} supports {supported}", definition.name),
-        )
-    })?;
+    crate::transcription::models::validate_where(&selection, k_quants, ultra, tinyasr).map_err(
+        |error| {
+            let supported = if definition.languages.contains(&"*") {
+                "any language code Hex knows (en, de, fr, ja, …)".to_owned()
+            } else {
+                definition.languages.join(", ")
+            };
+            ControlError::new(
+                "invalid-value",
+                format!("{error}; {} supports {supported}", definition.name),
+            )
+        },
+    )?;
     Ok(selection)
 }
 

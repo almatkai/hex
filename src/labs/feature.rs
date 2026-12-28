@@ -443,9 +443,7 @@ impl Feature {
             (
                 Self::TinyAsr,
                 TranscriptionModelId::TinyAsrRussian | TranscriptionModelId::TinyAsrKazakh,
-            ) => Some(
-                "TinyASR is the dictation model; choose another model before turning it off",
-            ),
+            ) => Some("TinyASR is the dictation model; choose another model before turning it off"),
             _ => None,
         }
     }

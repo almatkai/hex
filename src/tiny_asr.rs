@@ -220,15 +220,24 @@ mod tests {
     #[test]
     fn pieces_become_segments_and_joined_words_one_word() {
         let heard = transcript(&[
-            vec![word("Привет,", 0.1, 0.5, false), word("мир.", 0.6, 0.9, false)],
+            vec![
+                word("Привет,", 0.1, 0.5, false),
+                word("мир.", 0.6, 0.9, false),
+            ],
             Vec::new(),
             vec![word("Қа", 2.0, 2.2, false), word("зақ", 2.2, 2.5, true)],
         ]);
         assert_eq!(heard.text, "Привет, мир. Қазақ");
         assert_eq!(heard.segments.len(), 2);
         assert_eq!(heard.words.len(), 3);
-        assert_eq!((heard.words[2].start_ms, heard.words[2].end_ms), (2000, 2500));
-        assert_eq!((heard.segments[0].start_ms, heard.segments[0].end_ms), (100, 900));
+        assert_eq!(
+            (heard.words[2].start_ms, heard.words[2].end_ms),
+            (2000, 2500)
+        );
+        assert_eq!(
+            (heard.segments[0].start_ms, heard.segments[0].end_ms),
+            (100, 900)
+        );
         assert_eq!(transcript(&[]).text, "");
     }
 

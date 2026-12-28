@@ -197,9 +197,7 @@ pub(super) fn reads_vocabulary(ui: &Ui, def: &ModelDefinition) -> bool {
 pub(super) fn size_text(def: &ModelDefinition) -> String {
     match def.runtime {
         ModelRuntime::AppleSpeech => tr("Managed by macOS").into(),
-        ModelRuntime::Gguf(_) | ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) => {
-            def.size_label()
-        }
+        ModelRuntime::Gguf(_) | ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) => def.size_label(),
     }
 }
 

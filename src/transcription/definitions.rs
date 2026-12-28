@@ -22,9 +22,9 @@ use super::artifacts::{
     NEMOTRON_UNIFIED_ARTIFACT, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
     PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
     PARAKEET_V3_LANGUAGES, QAZAQ_WHISPER_ARTIFACT, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT,
-    QWEN_LANGUAGES, QWENCLEO_ARTIFACT, TINYASR_KAZAKH_ARTIFACT, TINYASR_RUSSIAN_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT,
-    UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT, WHISPER_RU_CODESWITCH_ARTIFACT,
-    WHISPER_TULPAR_ARTIFACT,
+    QWEN_LANGUAGES, QWENCLEO_ARTIFACT, TINYASR_KAZAKH_ARTIFACT, TINYASR_RUSSIAN_ARTIFACT,
+    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
+    WHISPER_RU_CODESWITCH_ARTIFACT, WHISPER_TULPAR_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::{MlxArtifact, TranscriptionModelId};
@@ -358,7 +358,9 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
-            ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => VocabularyUse::None,
+            ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => {
+                VocabularyUse::None
+            }
         }
     }
 
@@ -419,9 +421,7 @@ impl ModelDefinition {
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
-            ModelRuntime::Mlx(artifact) | ModelRuntime::TinyAsr(artifact) => {
-                Some(artifact.bytes())
-            }
+            ModelRuntime::Mlx(artifact) | ModelRuntime::TinyAsr(artifact) => Some(artifact.bytes()),
             ModelRuntime::AppleSpeech => None,
         }
     }
