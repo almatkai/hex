@@ -23,6 +23,10 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Kazakh and Russian, and some English, without punctuation", ["Kazachski i rosyjski oraz trochę angielskiego, bez interpunkcji", "哈萨克语和俄语，略懂英语，无标点", "カザフ語とロシア語、英語も少し。句読点なし", "Kasachisch und Russisch, etwas Englisch, ohne Zeichensetzung", "Kazajo y ruso, y algo de inglés, sin puntuación", "Казахська й російська, трохи англійської, без розділових знаків"]),
     ("Whisper, tuned for Kazakh. For non-commercial use only", ["Whisper dostrojony do kazachskiego. Tylko do użytku niekomercyjnego", "针对哈萨克语调优的 Whisper。仅限非商业用途", "カザフ語向けに調整したWhisper。非商用利用のみ", "Whisper, auf Kasachisch abgestimmt. Nur für nicht kommerzielle Nutzung", "Whisper, ajustado para el kazajo. Solo para uso no comercial", "Whisper, налаштований для казахської. Лише для некомерційного використання"]),
     ("The full-size Whisper, tuned for Kazakh. A big download", ["Pełny Whisper dostrojony do kazachskiego. Duży plik", "针对哈萨克语调优的完整版 Whisper。下载较大", "カザフ語向けに調整したフルサイズのWhisper。ダウンロードは大きめ", "Das Whisper in voller Größe, auf Kasachisch abgestimmt. Ein großer Download", "El Whisper completo, ajustado para el kazajo. Una descarga grande", "Повний Whisper, налаштований для казахської. Велике завантаження"]),
+    ("TinyASR", ["TinyASR", "TinyASR", "TinyASR", "TinyASR", "TinyASR", "TinyASR"]),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", ["Oferuj TinyASR dla rosyjskiego i kazachskiego na liście modeli mowy: mały plik, bez potrzeby karty graficznej", "在语音模型列表中提供适用于俄语和哈萨克语的 TinyASR：下载较小，无需显卡", "音声モデルの一覧にロシア語とカザフ語向けのTinyASRを表示します。ダウンロードは小さく、グラフィックカードは不要です", "TinyASR für Russisch und Kasachisch in der Liste der Sprachmodelle anbieten: ein kleiner Download, der keine Grafikkarte braucht", "Ofrecer TinyASR para ruso y kazajo en la lista de modelos de voz: una descarga pequeña que no necesita tarjeta gráfica", "Пропонувати TinyASR для російської та казахської у списку моделей мовлення: мале завантаження, відеокарта не потрібна"]),
+    ("Russian, Ukrainian and English, with punctuation. A small download", ["Rosyjski, ukraiński i angielski, z interpunkcją. Mały plik", "俄语、乌克兰语和英语，带标点。下载较小", "ロシア語、ウクライナ語、英語、句読点付き。ダウンロードは小さめ", "Russisch, Ukrainisch und Englisch, mit Satzzeichen. Ein kleiner Download", "Ruso, ucraniano e inglés, con puntuación. Una descarga pequeña", "Російська, українська та англійська, з розділовими знаками. Мале завантаження"]),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", ["Kazachski i kirgiski, z interpunkcją. Mały plik", "哈萨克语和吉尔吉斯语，带标点。下载较小", "カザフ語とキルギス語、句読点付き。ダウンロードは小さめ", "Kasachisch und Kirgisisch, mit Satzzeichen. Ein kleiner Download", "Kazajo y kirguís, con puntuación. Una descarga pequeña", "Казахська та киргизька, з розділовими знаками. Мале завантаження"]),
 ];
 
 #[rustfmt::skip]
@@ -45,6 +49,10 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Kazakh et russe, et un peu d'anglais, sans ponctuation"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, adapté au kazakh. Pour un usage non commercial uniquement"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "Le Whisper complet, adapté au kazakh. Un gros téléchargement"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Proposer TinyASR pour le russe et le kazakh dans la liste des modèles vocaux : un petit téléchargement qui se passe de carte graphique"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Russe, ukrainien et anglais, avec ponctuation. Un petit téléchargement"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Kazakh et kirghiz, avec ponctuation. Un petit téléchargement"),
 ];
 
 #[rustfmt::skip]
@@ -67,6 +75,10 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Cazaque e russo, e um pouco de inglês, sem pontuação"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, ajustado para o cazaque. Somente para uso não comercial"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "O Whisper completo, ajustado para o cazaque. Um download grande"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Oferecer o TinyASR para russo e cazaque na lista de modelos de fala: um download pequeno que não precisa de placa de vídeo"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Russo, ucraniano e inglês, com pontuação. Um download pequeno"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Cazaque e quirguiz, com pontuação. Um download pequeno"),
 ];
 
 #[rustfmt::skip]
@@ -89,6 +101,10 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Казахский и русский, немного английского, без пунктуации"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, дообученный на казахском. Только для некоммерческого использования"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "Полный Whisper, дообученный на казахском. Большая загрузка"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Предлагать TinyASR для русского и казахского в списке моделей речи: небольшая загрузка, видеокарта не нужна"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Русский, украинский и английский, с пунктуацией. Небольшая загрузка"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Казахский и кыргызский, с пунктуацией. Небольшая загрузка"),
 ];
 
 #[rustfmt::skip]
@@ -111,6 +127,10 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Kazah és orosz, valamennyi angol, írásjelek nélkül"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Kazah nyelvre hangolt Whisper. Csak nem kereskedelmi használatra"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "A teljes méretű Whisper, kazah nyelvre hangolva. Nagy letöltés"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "A TinyASR felkínálása oroszhoz és kazahhoz a beszédmodellek listájában: kis letöltés, videokártya nélkül is fut"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Orosz, ukrán és angol, írásjelekkel. Kis letöltés"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Kazah és kirgiz, írásjelekkel. Kis letöltés"),
 ];
 
 #[rustfmt::skip]
@@ -133,6 +153,10 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Kazakça ve Rusça, biraz da İngilizce, noktalama işaretleri olmadan"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Kazakçaya uyarlanmış Whisper. Yalnızca ticari olmayan kullanım için"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "Kazakçaya uyarlanmış tam boy Whisper. Büyük bir indirme"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Konuşma modeli listesinde Rusça ve Kazakça için TinyASR'ı sun: ekran kartı gerektirmeyen küçük bir indirme"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Rusça, Ukraynaca ve İngilizce, noktalama işaretleriyle. Küçük bir indirme"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Kazakça ve Kırgızca, noktalama işaretleriyle. Küçük bir indirme"),
 ];
 
 #[rustfmt::skip]
@@ -155,6 +179,10 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Kazako e russo, e un po' di inglese, senza punteggiatura"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, ottimizzato per il kazako. Solo per uso non commerciale"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "Il Whisper completo, ottimizzato per il kazako. Un download pesante"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Offri TinyASR per russo e kazako nell'elenco dei modelli vocali: un download piccolo che non richiede una scheda grafica"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Russo, ucraino e inglese, con punteggiatura. Un download piccolo"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Kazako e kirghiso, con punteggiatura. Un download piccolo"),
 ];
 
 #[rustfmt::skip]
@@ -177,4 +205,8 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("Kazakh and Russian, and some English, without punctuation", "Kazachs en Russisch, en wat Engels, zonder interpunctie"),
     ("Whisper, tuned for Kazakh. For non-commercial use only", "Whisper, afgestemd op het Kazachs. Alleen voor niet-commercieel gebruik"),
     ("The full-size Whisper, tuned for Kazakh. A big download", "De volledige Whisper, afgestemd op het Kazachs. Een grote download"),
+    ("TinyASR", "TinyASR"),
+    ("Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card", "Bied TinyASR aan voor Russisch en Kazachs in de lijst met spraakmodellen: een kleine download die geen videokaart nodig heeft"),
+    ("Russian, Ukrainian and English, with punctuation. A small download", "Russisch, Oekraïens en Engels, met leestekens. Een kleine download"),
+    ("Kazakh and Kyrgyz, with punctuation. A small download", "Kazachs en Kirgizisch, met leestekens. Een kleine download"),
 ];

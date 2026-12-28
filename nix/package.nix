@@ -118,6 +118,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
       ../resources
       ../assets
       ../packaging
+      # TinyASR (`tiny_asr`), a path dependency.
+      ../third_party
       # The skills Hex embeds: hex-annotate, which the CLI reads into its
       # instructions, and the general hex skill (skills/hex/SKILL.md), which
       # src/agent_install.rs installs.
@@ -273,6 +275,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   postInstall = ''
     install -Dm644 ${../packaging/anomaly.hex.desktop} $out/share/applications/anomaly.hex.desktop
     install -Dm644 ${../THIRD_PARTY_NOTICES.md} $out/share/licenses/hex/THIRD_PARTY_NOTICES.md
+    install -Dm644 ${../third_party/tinyasr/LICENSE} $out/share/licenses/hex/GPL-3.0.txt
     mkdir -p $out/share/icons
     cp -R ${../packaging/linux/icons/hicolor} $out/share/icons/hicolor
     substituteInPlace $out/share/applications/anomaly.hex.desktop \

@@ -1089,6 +1089,7 @@ pub fn model_selection(
         k_quants: crate::labs::k_quant_models(),
         parakeet_ultra: crate::labs::parakeet_ultra(),
         gigaam_mlx: crate::labs::gigaam_mlx(),
+        tinyasr: crate::labs::tinyasr(),
     };
     model_selection_where(settings, model, language, labs)
 }
@@ -1166,6 +1167,7 @@ pub fn model_selection_in(
             && crate::labs::k_quants_run_on(settings.transcription_device),
         parakeet_ultra: Feature::ParakeetUltra.enabled_under(settings, policy),
         gigaam_mlx: Feature::GigaAmMlx.enabled_under(settings, policy),
+        tinyasr: Feature::TinyAsr.enabled_under(settings, policy),
     };
     model_selection_where(settings, model, language, labs)
 }
@@ -1190,6 +1192,8 @@ struct ModelLabs {
     /// Labs › GigaAM Multilingual (MLX), this fork's; off wherever MLX
     /// isn't built in.
     gigaam_mlx: bool,
+    /// Labs › TinyASR, this fork's.
+    tinyasr: bool,
 }
 
 /// [`model_selection`] against `labs` rather than this process's Labs
@@ -1263,6 +1267,16 @@ fn model_selection_where(
             format!("`{model}` can't be used: {why}"),
         ));
     }
+    if matches!(
+        parsed,
+        Some(TranscriptionModelId::TinyAsrRussian | TranscriptionModelId::TinyAsrKazakh)
+    ) && !labs.tinyasr
+    {
+        return Err(ControlError::new(
+            "model-unavailable",
+            format!("`{model}` can't be used: turn on Labs › TinyASR: hex labs on tinyasr"),
+        ));
+    }
     // An import whose weights use the K quants runs only with its Labs
     // toggle on, and on Linux and Windows only on the CPU.
     if let Some(TranscriptionModelId::Custom(id)) = parsed
@@ -1277,7 +1291,7 @@ fn model_selection_where(
     let id = parsed
         .filter(|id| {
             let definition = crate::transcription::models::definition(*id);
-            definition.available_where(k_quants, labs.parakeet_ultra)
+            definition.available_where(k_quants, labs.parakeet_ultra, labs.tinyasr)
         })
         .ok_or_else(|| {
             ControlError::new(
@@ -1293,7 +1307,8 @@ fn model_selection_where(
     }
     let definition = crate::transcription::models::definition(id);
     let ultra = labs.parakeet_ultra;
-    crate::transcription::models::validate_where(&selection, k_quants, ultra).map_err(|error| {
+    let tinyasr = labs.tinyasr;
+    crate::transcription::models::validate_where(&selection, k_quants, ultra, tinyasr).map_err(|error| {
         let supported = if definition.languages.contains(&"*") {
             "any language code Hex knows (en, de, fr, ja, …)".to_owned()
         } else {
@@ -1548,6 +1563,7 @@ mod tests {
             k_quants,
             parakeet_ultra: false,
             gigaam_mlx: false,
+            tinyasr: false,
         };
         let error = model_selection_where(&settings, k_quant.as_str(), Some("en"), labs(false))
             .unwrap_err();

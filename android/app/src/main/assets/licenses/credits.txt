@@ -3,6 +3,12 @@ whisper.cpp and ggml by Georgi Gerganov and contributors. MIT.
 Faster English dictation (Labs): Parakeet TDT-CTC 110M model weights by NVIDIA, CC BY 4.0, converted to GGUF and
 quantized to 8 bits by the transcribe.cpp authors; downloaded only when you ask. See parakeet-model.txt.
 transcribe.cpp by the transcribe.cpp authors, with ggml, miniz and Silero VAD code. MIT. See transcribe.cpp.txt.
+This app as a whole is distributed under the GNU General Public License, version 3, because it contains TinyASR; Hex's
+own source code stays MIT licensed. Complete source code: https://github.com/almatkai/hex
+Russian and Kazakh speech models and their recognizer: TinyASR by dkaraush and contributors, GPL-3.0-or-later, trained
+primarily on YODAS v3 (ESPnet), CC BY 3.0. The models are downloaded only when you ask. Voice detector: Silero VAD by
+Silero Team, MIT. See tinyasr-gpl-3.0.txt.
+Rust standard library, in the same recognizer: MIT or Apache License 2.0.
 Kotlin and AndroidX: Apache License 2.0. LLVM libc++: Apache 2.0 with LLVM exceptions.
 The keyboard's emoji panel: the AndroidX emoji picker and Guava, by Google. Apache License 2.0.
 The keyboard's emoji suggestions: Unicode emoji-test.txt 18.0 and CLDR 49 names and

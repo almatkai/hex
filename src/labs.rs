@@ -503,6 +503,12 @@ pub fn gigaam_mlx() -> bool {
     feature_on(Feature::GigaAmMlx)
 }
 
+/// TinyASR's Russian and Kazakh models join the catalog (every OS; read
+/// wherever a model is listed, chosen, or run). Fork feature.
+pub fn tinyasr() -> bool {
+    feature_on(Feature::TinyAsr)
+}
+
 #[cfg(test)]
 mod tests {
     use super::cli::resolve;
@@ -561,6 +567,32 @@ mod tests {
         if !cfg!(hex_mlx) {
             apply(&settings.labs);
             assert!(!gigaam_mlx(), "no MLX in this build: the gate stays off");
+        }
+    }
+
+    #[test]
+    fn tinyasr_is_off_by_default_everywhere_and_stays_on_while_it_dictates() {
+        use crate::transcription::models::TranscriptionModelId;
+        let feature = Feature::TinyAsr;
+        assert_eq!(feature.audience(), Audience::Everyone);
+        assert_eq!(feature.group(), Group::Models);
+        assert!(feature.on_this_os());
+        assert_eq!(Feature::for_settings_key("labs.tinyasr"), Some(feature));
+        assert_eq!(resolve("tinyasr", |_| true).unwrap(), feature);
+        let mut settings = AppSettings::default();
+        assert!(!feature.on(&settings));
+        assert!(feature.off_refusal(&settings).is_none());
+        feature.set(&mut settings, true);
+        let saved = serde_json::to_vec(&settings).unwrap();
+        let read: AppSettings = serde_json::from_slice(&saved).unwrap();
+        assert!(feature.on(&read));
+        for model in [
+            TranscriptionModelId::TinyAsrRussian,
+            TranscriptionModelId::TinyAsrKazakh,
+        ] {
+            settings.transcription.model = model;
+            assert!(feature.off_refusal(&settings).is_some());
+            assert!(Feature::GigaAmMlx.off_refusal(&settings).is_none());
         }
     }
 

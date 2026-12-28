@@ -63,6 +63,10 @@ pub enum TranscriptionModelId {
     /// GigaAM Multilingual on MLX: decodes on every OS, available only on
     /// Apple Silicon builds with MLX and its Lab on.
     GigaAmMultilingualMlx,
+    /// TinyASR for Russian, Ukrainian and English: Labs, CPU, every OS.
+    TinyAsrRussian,
+    /// TinyASR for Kazakh and Kyrgyz: Labs, CPU, every OS.
+    TinyAsrKazakh,
     NbWhisperMedium,
     KbWhisperMedium,
     WhisperRuCodeswitch,
@@ -117,6 +121,8 @@ impl TranscriptionModelId {
             Self::GigaAmDev10K => "gigaam_dev_10k",
             Self::GigaAmKkRuMix => "gigaam_kk_ru_mix",
             Self::GigaAmMultilingualMlx => "gigaam_multilingual_mlx",
+            Self::TinyAsrRussian => "tinyasr_russian",
+            Self::TinyAsrKazakh => "tinyasr_kazakh",
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::WhisperRuCodeswitch => "whisper_ru_codeswitch",
@@ -132,13 +138,17 @@ impl TranscriptionModelId {
         matches!(self, Self::Custom(_))
     }
 
-    /// A model behind its own Labs toggle: an import, Parakeet Ultra, or
-    /// GigaAM Multilingual (MLX). A saved choice of one stays saved while it
+    /// A model behind its own Labs toggle: an import, Parakeet Ultra,
+    /// GigaAM Multilingual (MLX), or TinyASR. A saved choice of one stays saved while it
     /// can't run, and the listener runs a fallback (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
         matches!(
             self,
-            Self::Custom(_) | Self::ParakeetUltra | Self::GigaAmMultilingualMlx
+            Self::Custom(_)
+                | Self::ParakeetUltra
+                | Self::GigaAmMultilingualMlx
+                | Self::TinyAsrRussian
+                | Self::TinyAsrKazakh
         )
     }
 }
@@ -176,6 +186,8 @@ impl FromStr for TranscriptionModelId {
             "gigaam_multilingual" => Ok(Self::GigaAmMultilingual),
             "k5_kazakh_russian" => Ok(Self::K5KazakhRussian),
             "gigaam_multilingual_mlx" => Ok(Self::GigaAmMultilingualMlx),
+            "tinyasr_russian" => Ok(Self::TinyAsrRussian),
+            "tinyasr_kazakh" => Ok(Self::TinyAsrKazakh),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "whisper_ru_codeswitch" => Ok(Self::WhisperRuCodeswitch),
@@ -461,22 +473,24 @@ pub fn validate(selection: &TranscriptionSelection) -> Result<ModelRef> {
         selection,
         crate::labs::k_quant_models(),
         crate::labs::parakeet_ultra(),
+        crate::labs::tinyasr(),
     )
 }
 
-/// [`validate`] against `k_quants` and `parakeet_ultra` rather than this
-/// process's Labs switches, so a test or `hex settings apply` can decide
+/// [`validate`] against `k_quants`, `parakeet_ultra`, and `tinyasr` rather
+/// than this process's Labs switches, so a test or `hex settings apply` can decide
 /// them from settings.
 pub(crate) fn validate_where(
     selection: &TranscriptionSelection,
     k_quants: bool,
     parakeet_ultra: bool,
+    tinyasr: bool,
 ) -> Result<ModelRef> {
     if !is_known_language(&selection.language) {
         bail!("unsupported transcription language: {}", selection.language);
     }
     let model = definition(selection.model);
-    if !model.available_where(k_quants, parakeet_ultra) {
+    if !model.available_where(k_quants, parakeet_ultra, tinyasr) {
         bail!("{} is unavailable", model.name);
     }
     if !model.supports_language(&selection.language) {
@@ -538,8 +552,10 @@ pub fn max_audio_chunk_samples(
 pub fn model_path(model: &ModelDefinition) -> Result<PathBuf> {
     let artifact = match &model.runtime {
         ModelRuntime::Gguf(artifact) => artifact,
-        // The directory MLX loads; Hex never adopts another app's copy.
-        ModelRuntime::Mlx(artifact) => return Ok(models_dir()?.join(artifact.directory)),
+        // The directory MLX or TinyASR loads; Hex never adopts another app's copy.
+        ModelRuntime::Mlx(artifact) | ModelRuntime::TinyAsr(artifact) => {
+            return Ok(models_dir()?.join(artifact.directory));
+        }
         ModelRuntime::AppleSpeech => {
             bail!("{} is managed by macOS and has no model path", model.name)
         }
@@ -574,7 +590,7 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
         ModelRuntime::Gguf(artifact) => model_path(model)
             .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
             .unwrap_or(false),
-        ModelRuntime::Mlx(artifact) => {
+        ModelRuntime::Mlx(artifact) | ModelRuntime::TinyAsr(artifact) => {
             model_path(model).is_ok_and(|directory| mlx::installed(&directory, artifact))
         }
         #[cfg(target_os = "macos")]
@@ -591,7 +607,7 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
     let Ok(path) = model_path(model) else {
         return false;
     };
-    if let ModelRuntime::Mlx(artifact) = &model.runtime {
+    if let Some(artifact) = model.runtime.directory() {
         return mlx::verified(&path, artifact);
     }
     if in_place(&path) {
@@ -608,7 +624,7 @@ pub fn verify_installed(model: &ModelDefinition, canceled: &AtomicBool) -> Resul
         return super::custom_models::verify(id, canceled);
     }
     let path = model_path(model)?;
-    if let ModelRuntime::Mlx(artifact) = &model.runtime {
+    if let Some(artifact) = model.runtime.directory() {
         mlx::verify_installed_at(&path, artifact, &model.name, canceled)?;
         return Ok(path);
     }
@@ -649,7 +665,7 @@ pub fn remove_installed(model: &ModelDefinition) -> Result<()> {
         bail!("{} is managed by macOS and cannot be deleted", model.name);
     }
     let path = model_path(model)?;
-    if let ModelRuntime::Mlx(artifact) = &model.runtime {
+    if let Some(artifact) = model.runtime.directory() {
         return mlx::remove_installed_at(&path, artifact);
     }
     // A found file is only forgotten.
@@ -822,7 +838,9 @@ pub fn download_with_stage_progress(
 ) -> Result<PathBuf> {
     let artifact = match &model.runtime {
         ModelRuntime::Gguf(artifact) => artifact,
-        ModelRuntime::Mlx(_) => return mlx::download(model, canceled, downloaded_bytes, stage),
+        ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) => {
+            return mlx::download(model, canceled, downloaded_bytes, stage);
+        }
         ModelRuntime::AppleSpeech => bail!("{} is installed and managed by macOS", model.name),
     };
     // An import has nothing to download: Hex checks its own copy. A catalog
@@ -876,8 +894,8 @@ pub fn speech_detector_installed() -> bool {
         .unwrap_or(false)
 }
 
-/// Downloads `artifact` into `directory` (the models folder, or an MLX
-/// model's own directory under it) unless a verified copy is there.
+/// Downloads `artifact` into `directory` (the models folder, or an MLX or
+/// TinyASR model's own directory under it) unless a verified copy is there.
 fn download_artifact_in(
     directory: &Path,
     artifact: &GgufArtifact,
@@ -1453,6 +1471,59 @@ mod tests {
     }
 
     #[test]
+    fn tinyasr_models_are_labs_gated_and_never_recommended() {
+        for (id, languages, bytes, size) in [
+            (
+                TranscriptionModelId::TinyAsrRussian,
+                ["ru", "uk", "en"].as_slice(),
+                1_936_861 + 33_400_935,
+                "35 MB",
+            ),
+            (
+                TranscriptionModelId::TinyAsrKazakh,
+                ["kk", "ky"].as_slice(),
+                1_936_861 + 37_766_858,
+                "39 MB",
+            ),
+        ] {
+            let model = definition(id);
+            assert_eq!(model.languages.as_ref(), languages);
+            assert!(model.id.is_labs_gated());
+            assert!(!model.available_where(true, true, false));
+            assert!(model.available_where(false, false, true));
+            assert!(!model.supports_language(AUTO_LANGUAGE));
+            assert!(!model.streams);
+            assert_eq!(model.vocabulary_use(), VocabularyUse::None);
+            assert_eq!(model.download_bytes(), Some(bytes));
+            assert_eq!(model.size_label(), size);
+            let ModelRuntime::TinyAsr(artifact) = &model.runtime else {
+                panic!("a TinyASR artifact");
+            };
+            for file in artifact.files {
+                assert_eq!(file.sha256.len(), 64);
+                assert_eq!(file.revision.len(), 40, "pinned by commit, not tag");
+                assert!(!file.local_name().contains('/'));
+            }
+            for language in languages.iter().copied() {
+                assert_eq!(model.runtime_language_hint(language), Some(language));
+                assert!(
+                    choices_for_runtime(language)
+                        .iter()
+                        .all(|choice| choice.model.id != id),
+                    "TinyASR is never recommended ({language})"
+                );
+                let saved = TranscriptionSelection {
+                    model: id,
+                    language: language.into(),
+                };
+                assert!(validate_saved(&saved).is_ok());
+                assert!(validate_where(&saved, false, false, true).is_ok());
+                assert!(validate_where(&saved, true, true, false).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn an_mlx_model_installs_verifies_and_removes_as_one_directory() {
         const FILES: &[GgufArtifact] = &[
             GgufArtifact {
@@ -1732,7 +1803,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::Mlx(_) | ModelRuntime::AppleSpeech => None,
+                ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1771,7 +1842,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::Mlx(_) | ModelRuntime::AppleSpeech => None,
+                ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1799,7 +1870,7 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
-                ModelRuntime::Mlx(_) | ModelRuntime::AppleSpeech => {
+                ModelRuntime::Mlx(_) | ModelRuntime::TinyAsr(_) | ModelRuntime::AppleSpeech => {
                     panic!("a streaming model has a GGUF artifact")
                 }
             })
@@ -1896,6 +1967,8 @@ mod tests {
                 TranscriptionModelId::GigaAmMultilingualMlx,
                 "gigaam_multilingual_mlx",
             ),
+            (TranscriptionModelId::TinyAsrRussian, "tinyasr_russian"),
+            (TranscriptionModelId::TinyAsrKazakh, "tinyasr_kazakh"),
             (TranscriptionModelId::NbWhisperMedium, "nb_whisper_medium"),
             (TranscriptionModelId::KbWhisperMedium, "kb_whisper_medium"),
             (

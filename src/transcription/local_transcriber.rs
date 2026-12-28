@@ -10,14 +10,29 @@ use crate::app_settings::TranscriptionDevice;
 use crate::transcription::gguf_session::{OfflineGgufSession, output_truncated};
 use crate::transcription::gpu_health;
 use crate::transcription::models::{
-    TranscriptionModelId, TranscriptionSelection, download_with_progress, model_path, validate,
+    ModelRuntime, TranscriptionModelId, TranscriptionSelection, download_with_progress, model_path,
+    validate,
 };
 use crate::transcription::{pad_gguf_samples, requires_closing_mark, trailing_silence_samples};
 
 /// A word or segment's start and end (ms from the clip's start) and text.
 pub type TimedSpan = (i64, i64, String);
 
-pub struct LocalTranscriber {
+/// The loaded speech model on Linux and Windows.
+pub enum LocalTranscriber {
+    Gguf(Box<GgufTranscriber>),
+    /// TinyASR, always on the CPU (Labs).
+    TinyAsr(Box<TinyTranscriber>),
+}
+
+/// A TinyASR model with what `hex status` and Settings say about it.
+pub struct TinyTranscriber {
+    model: crate::tiny_asr::Loaded,
+    backend: crate::transcription::SpeechBackend,
+}
+
+/// A GGUF model run by transcribe.cpp.
+pub struct GgufTranscriber {
     session: OfflineGgufSession,
     selection: TranscriptionSelection,
     options: RunOptions,
@@ -406,16 +421,246 @@ fn read_wav(reader: impl std::io::Read + std::io::Seek) -> Result<Vec<f32>> {
 }
 
 impl LocalTranscriber {
-    /// Loads and prewarms `selection` where Settings › Speech engine says:
-    /// on Auto a GPU unless it failed before under its current driver
-    /// ([`gpu_health`], #856), on GPU the best GPU, on CPU the CPU. A GPU load
-    /// or prewarm that fails retries on the CPU, and when the CPU works the
-    /// GPU is remembered as failed.
+    /// Loads `selection`, a GGUF model where Settings › Speech engine says
+    /// ([`GgufTranscriber::load_cancellable`]) and TinyASR on the CPU.
     pub fn load(selection: &TranscriptionSelection) -> Result<Self> {
         Self::load_cancellable(selection, &AtomicBool::new(false))
     }
 
     pub(crate) fn load_cancellable(
+        selection: &TranscriptionSelection,
+        canceled: &AtomicBool,
+    ) -> Result<Self> {
+        check_canceled(canceled)?;
+        if !matches!(validate(selection)?.runtime, ModelRuntime::TinyAsr(_)) {
+            return GgufTranscriber::load_cancellable(selection, canceled)
+                .map(Box::new)
+                .map(Self::Gguf);
+        }
+        let model = crate::tiny_asr::Loaded::load_selection(selection)?;
+        // It is on the CPU by design, not because a GPU failed.
+        gpu_health::set_auto_on_cpu(false);
+        Ok(Self::TinyAsr(Box::new(TinyTranscriber {
+            model,
+            backend: crate::transcription::SpeechBackend {
+                kind: "cpu".into(),
+                device: "TinyASR".into(),
+                crash_fallback: false,
+            },
+        })))
+    }
+
+    pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
+        match self {
+            Self::Gguf(model) => model.stream_options(),
+            Self::TinyAsr(_) => None,
+        }
+    }
+
+    /// Whether this model's family can stream on some device.
+    pub(crate) fn supports_streaming(&self) -> bool {
+        match self {
+            Self::Gguf(model) => model.supports_streaming(),
+            Self::TinyAsr(_) => false,
+        }
+    }
+
+    /// Re-probes the live stream when Labs › Faster live text or an env
+    /// override changed, so the next capture streams with it.
+    pub(crate) fn refresh_stream(&mut self) {
+        if let Self::Gguf(model) = self {
+            model.refresh_stream();
+        }
+    }
+
+    /// Silence a live stream of this model hears before it finalizes, the
+    /// same trailing silence its whole-clip runs get.
+    pub(crate) fn stream_trailing_silence(&self) -> usize {
+        trailing_silence_samples(Some(self.model_id()))
+    }
+
+    /// Whether a live stream of this model must end its text with closing
+    /// sentence punctuation before it is trusted, as Unified English's does
+    /// (issue 1933).
+    pub(crate) fn stream_requires_closing_mark(&self) -> bool {
+        requires_closing_mark(Some(self.model_id()))
+    }
+
+    /// Whether this model streams with Parakeet's buffered chunk menus, whose
+    /// first-word timestamp lags its audio.
+    pub(crate) fn streams_buffered_parakeet(&mut self) -> bool {
+        match self {
+            Self::Gguf(model) => model.streams_buffered_parakeet(),
+            Self::TinyAsr(_) => false,
+        }
+    }
+
+    fn selection(&self) -> &TranscriptionSelection {
+        match self {
+            Self::Gguf(model) => &model.selection,
+            Self::TinyAsr(tiny) => tiny.model.selection(),
+        }
+    }
+
+    /// The model this transcriber was loaded for.
+    pub(crate) fn model_id(&self) -> TranscriptionModelId {
+        self.selection().model
+    }
+
+    pub(crate) fn with_stream<R>(
+        &mut self,
+        stream_options: &transcribe_cpp::StreamOptions,
+        cancel: &transcribe_cpp::CancelToken,
+        drive: impl FnOnce(&mut transcribe_cpp::Stream<'_>) -> R,
+    ) -> transcribe_cpp::Result<R> {
+        match self {
+            Self::Gguf(model) => model.with_stream(stream_options, cancel, drive),
+            Self::TinyAsr(_) => Err(transcribe_cpp::Error::NotImplemented(
+                "TinyASR transcribes whole clips here".into(),
+            )),
+        }
+    }
+
+    /// The selection this model was loaded for, so the transcription engine
+    /// can say which model it holds.
+    pub(crate) fn gguf_selection(&self) -> Option<&TranscriptionSelection> {
+        Some(self.selection())
+    }
+
+    pub(crate) fn matches_selection(&self, selection: &TranscriptionSelection) -> bool {
+        self.selection() == selection
+    }
+
+    /// The out-of-memory fallback this model took, for the dictation engine
+    /// to publish in Settings (#1984). `None` on a GPU.
+    pub(crate) fn out_of_memory(&self) -> Option<&gpu_health::Failure> {
+        match self {
+            Self::Gguf(model) => model.out_of_memory.as_ref(),
+            Self::TinyAsr(_) => None,
+        }
+    }
+
+    /// Brings an idle GGUF model's weights back before audio arrives
+    /// ([`GgufTranscriber::prewarm`]); TinyASR has nothing to warm.
+    pub(crate) fn prewarm(&mut self) -> Result<()> {
+        match self {
+            Self::Gguf(model) => model.prewarm(),
+            Self::TinyAsr(_) => Ok(()),
+        }
+    }
+
+    /// Transcribes a complete 16 kHz clip, padded as its backend needs.
+    pub(crate) fn transcribe_clip(&mut self, samples: Vec<f32>) -> Result<String> {
+        match self {
+            Self::Gguf(model) => model.transcribe_clip(samples),
+            Self::TinyAsr(tiny) => tiny.model.transcribe(&samples).map(|heard| heard.text),
+        }
+    }
+
+    /// [`Self::transcribe_clip`] with the model's own segment and word times.
+    pub(crate) fn transcribe_timed(
+        &mut self,
+        samples: Vec<f32>,
+    ) -> Result<crate::transcription::transcript::Transcript> {
+        match self {
+            Self::Gguf(model) => model.transcribe_timed(samples),
+            Self::TinyAsr(tiny) => tiny.model.transcribe(&samples),
+        }
+    }
+
+    /// The finest native timings this model gives, as a timed request needs
+    /// them. Never the level a caller asked for.
+    pub(crate) fn timestamps(&self) -> crate::transcription::transcript::TimestampLevel {
+        match self {
+            Self::Gguf(model) => model.timestamps(),
+            Self::TinyAsr(_) => crate::transcription::transcript::TimestampLevel::Word,
+        }
+    }
+
+    pub fn device_label(&self) -> &str {
+        match self {
+            Self::Gguf(model) => &model.device_label,
+            Self::TinyAsr(_) => "TinyASR (cpu)",
+        }
+    }
+
+    /// Where this model runs, for `hex status` and Settings.
+    pub(crate) fn backend(&self) -> &crate::transcription::SpeechBackend {
+        match self {
+            Self::Gguf(model) => &model.backend,
+            Self::TinyAsr(tiny) => &tiny.backend,
+        }
+    }
+
+    /// Text and word times (ms from the clip's start) for a capture. A model
+    /// without word times gives its segments instead.
+    pub fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
+        let transcript = match self {
+            Self::Gguf(model) => model.timed(samples)?,
+            Self::TinyAsr(tiny) => tiny.model.transcribe(samples)?,
+        };
+        let spans = if transcript.words.is_empty() {
+            transcript.segments
+        } else {
+            transcript.words
+        };
+        let words = spans
+            .into_iter()
+            .map(|word| (word.start_ms, word.end_ms, word.text))
+            .collect();
+        Ok((transcript.text, words))
+    }
+
+    /// One meeting chunk with segment and word timings, padded as dictation
+    /// pads a clip.
+    pub(crate) fn transcribe_segments(
+        &mut self,
+        samples: Vec<f32>,
+    ) -> Result<crate::transcription::transcript::Transcript> {
+        match self {
+            Self::Gguf(model) => model.transcribe_segments(samples),
+            Self::TinyAsr(tiny) => tiny.model.transcribe(&samples),
+        }
+    }
+
+    /// [`Self::transcribe_segments`] in `language` for this run only, on the
+    /// weights already loaded (Labs › Transcribe meetings again).
+    pub(crate) fn transcribe_segments_in(
+        &mut self,
+        samples: Vec<f32>,
+        language: &str,
+    ) -> Result<crate::transcription::transcript::Transcript> {
+        match self {
+            Self::Gguf(model) => model.transcribe_segments_in(samples, language),
+            Self::TinyAsr(tiny) => tiny.model.transcribe_in(&samples, language),
+        }
+    }
+
+    pub fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
+        self.transcribe_with_language(samples)
+            .map(|heard| heard.text)
+    }
+
+    /// [`Self::transcribe`] with the language the model reported hearing;
+    /// TinyASR reports none.
+    pub fn transcribe_with_language(
+        &mut self,
+        samples: &[f32],
+    ) -> Result<crate::transcription::Heard> {
+        match self {
+            Self::Gguf(model) => model.transcribe_with_language(samples),
+            Self::TinyAsr(tiny) => tiny.model.transcribe(samples).map(|heard| heard.text.into()),
+        }
+    }
+}
+
+impl GgufTranscriber {
+    /// Loads and prewarms `selection` where Settings › Speech engine says:
+    /// on Auto a GPU unless it failed before under its current driver
+    /// ([`gpu_health`], #856), on GPU the best GPU, on CPU the CPU. A GPU load
+    /// or prewarm that fails retries on the CPU, and when the CPU works the
+    /// GPU is remembered as failed.
+    fn load_cancellable(
         selection: &TranscriptionSelection,
         canceled: &AtomicBool,
     ) -> Result<Self> {
@@ -665,19 +910,6 @@ impl LocalTranscriber {
         self.session.refresh_stream(&self.options);
     }
 
-    /// Silence a live stream of this model hears before it finalizes, the
-    /// same trailing silence its whole-clip runs get.
-    pub(crate) fn stream_trailing_silence(&self) -> usize {
-        trailing_silence_samples(Some(self.model_id()))
-    }
-
-    /// Whether a live stream of this model must end its text with closing
-    /// sentence punctuation before it is trusted, as Unified English's does
-    /// (issue 1933).
-    pub(crate) fn stream_requires_closing_mark(&self) -> bool {
-        requires_closing_mark(Some(self.model_id()))
-    }
-
     /// Whether this model streams with Parakeet's buffered chunk menus, whose
     /// first-word timestamp lags its audio.
     pub(crate) fn streams_buffered_parakeet(&mut self) -> bool {
@@ -697,22 +929,6 @@ impl LocalTranscriber {
     ) -> transcribe_cpp::Result<R> {
         self.session
             .with_stream(&self.options, stream_options, cancel, drive)
-    }
-
-    /// The selection this model was loaded for, so the transcription engine
-    /// can say which model it holds.
-    pub(crate) fn gguf_selection(&self) -> Option<&TranscriptionSelection> {
-        Some(&self.selection)
-    }
-
-    pub(crate) fn matches_selection(&self, selection: &TranscriptionSelection) -> bool {
-        &self.selection == selection
-    }
-
-    /// The out-of-memory fallback this model took, for the dictation engine
-    /// to publish in Settings (#1984). `None` on a GPU.
-    pub(crate) fn out_of_memory(&self) -> Option<&gpu_health::Failure> {
-        self.out_of_memory.as_ref()
     }
 
     /// Brings an idle model's weights back before audio arrives, as loading
@@ -774,32 +990,6 @@ impl LocalTranscriber {
     /// them. Never the level a caller asked for.
     pub(crate) fn timestamps(&self) -> crate::transcription::transcript::TimestampLevel {
         crate::transcription::gguf_session::timestamp_level(self.finest_timestamps)
-    }
-
-    pub fn device_label(&self) -> &str {
-        &self.device_label
-    }
-
-    /// Where this model runs, for `hex status` and Settings.
-    pub(crate) fn backend(&self) -> &crate::transcription::SpeechBackend {
-        &self.backend
-    }
-
-    /// Text and word times (ms from the clip's start) for a capture, in
-    /// chunks the model takes whole. A model without word times gives its
-    /// segments instead.
-    pub fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
-        let transcript = self.timed(samples)?;
-        let spans = if transcript.words.is_empty() {
-            transcript.segments
-        } else {
-            transcript.words
-        };
-        let words = spans
-            .into_iter()
-            .map(|word| (word.start_ms, word.end_ms, word.text))
-            .collect();
-        Ok((transcript.text, words))
     }
 
     /// One meeting chunk with segment and word timings, padded as dictation
@@ -1026,11 +1216,6 @@ impl LocalTranscriber {
         Ok(timed)
     }
 
-    pub fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
-        self.transcribe_with_language(samples)
-            .map(|heard| heard.text)
-    }
-
     /// [`Self::transcribe`] with the language the model reported hearing.
     pub fn transcribe_with_language(
         &mut self,
@@ -1214,11 +1399,13 @@ impl ModelSwap {
     /// because the running model fills the GPU: then it is dropped, and the
     /// engine reloads the selection once its own model is gone.
     fn place(&mut self, selection: TranscriptionSelection, transcriber: LocalTranscriber) {
-        if transcriber.gpu_full {
+        if let LocalTranscriber::Gguf(model) = &transcriber
+            && model.gpu_full
+        {
             tracing::info!(
                 "the GPU has no room for the new model beside the running one; loading it in its place"
             );
-            let device = transcriber.preference;
+            let device = model.preference;
             drop(transcriber);
             self.state = SwapState::NeedsReload { selection, device };
         } else {

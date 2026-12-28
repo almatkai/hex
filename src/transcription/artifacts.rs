@@ -455,6 +455,56 @@ pub(super) const GIGAAM_MULTILINGUAL_MLX_ARTIFACT: MlxArtifact = MlxArtifact {
         },
     ],
 };
+// TinyASR's int4 models (GPL-3.0-or-later) and Silero VAD (MIT), from
+// Telegram's own repository, pinned by commit. The files stay gzipped on
+// disk; `tiny_asr` inflates them as it loads.
+const TINYASR_REPOSITORY: &str = "TelegramMessenger/TinyASR";
+const TINYASR_REVISION: &str = "7a22af6ecb5b28aab96afb92be6b528b079a4d7d";
+const TINYASR_VAD: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("models/silero_vad.onnx.gz"),
+    stored_as: Some(crate::tiny_asr::VAD_FILE),
+    revision: TINYASR_REVISION,
+    repository: TINYASR_REPOSITORY,
+    bytes: 1_936_861,
+    sha256: Cow::Borrowed("4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+    architecture: "tinyasr",
+    variant: Cow::Borrowed("silero-vad"),
+};
+pub(super) const TINYASR_RUSSIAN_ARTIFACT: MlxArtifact = MlxArtifact {
+    directory: "tinyasr-en-ru-uk",
+    // The small file first: the progress counter then tracks the weights.
+    files: &[
+        TINYASR_VAD,
+        GgufArtifact {
+            filename: Cow::Borrowed("models/en-ru-uk.tzf.gz"),
+            stored_as: Some(crate::tiny_asr::WEIGHTS_FILE),
+            revision: TINYASR_REVISION,
+            repository: TINYASR_REPOSITORY,
+            bytes: 33_400_935,
+            sha256: Cow::Borrowed("5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"),
+            architecture: "tinyasr",
+            variant: Cow::Borrowed("en-ru-uk"),
+        },
+    ],
+};
+pub(super) const TINYASR_KAZAKH_ARTIFACT: MlxArtifact = MlxArtifact {
+    directory: "tinyasr-kk-ky",
+    files: &[
+        TINYASR_VAD,
+        GgufArtifact {
+            filename: Cow::Borrowed("models/kk-ky.tzf.gz"),
+            stored_as: Some(crate::tiny_asr::WEIGHTS_FILE),
+            revision: TINYASR_REVISION,
+            repository: TINYASR_REPOSITORY,
+            bytes: 37_766_858,
+            sha256: Cow::Borrowed(
+                "9af0bc3bb49824d7c5e02a9f81118b19d5d8984af75479a8ab18e8e0ccc7bd12",
+            ),
+            architecture: "tinyasr",
+            variant: Cow::Borrowed("kk-ky"),
+        },
+    ],
+};
 // The National Library of Norway's NB-Whisper Medium (Apache-2.0), a
 // Whisper medium fine-tune for Norwegian: NbAiLab's own whisper.cpp Q5_0
 // file at nb-whisper-medium 0ed074d5, which transcribe.cpp loads as Whisper.

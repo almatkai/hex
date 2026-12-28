@@ -146,6 +146,7 @@ impl Feature {
             Self::MeetingAsk => "Ask meetings",
             Self::AntigravityRewriting => "Antigravity rewriting",
             Self::GigaAmMlx => "GigaAM Multilingual (MLX)",
+            Self::TinyAsr => "TinyASR",
             Self::RemoteDictation => "Remote dictation",
             Self::RefinedNavigation => "Refined navigation",
         }
@@ -554,6 +555,9 @@ impl Feature {
             Self::AntigravityRewriting => "Rewrite dictation with your Google Antigravity account",
             Self::GigaAmMlx => {
                 "Offer GigaAM Multilingual on Apple's MLX, beside its GGUF build, in the Local transcription picker"
+            }
+            Self::TinyAsr => {
+                "Offer TinyASR for Russian and Kazakh in the speech model list: a small download that needs no graphics card"
             }
             Self::RemoteDictation => "Dictate from a paired phone over Tailscale",
             Self::RefinedNavigation => {

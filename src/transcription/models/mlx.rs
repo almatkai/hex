@@ -1,8 +1,8 @@
-//! MLX models: a directory of pinned files under the models folder, each
-//! downloaded, verified, and receipted exactly like a GGUF file.
+//! MLX and TinyASR models: a directory of pinned files under the models
+//! folder, each downloaded, verified, and receipted exactly like a GGUF file.
 use super::*;
 
-/// An MLX model: pinned files in one directory under the models folder.
+/// An MLX or TinyASR model: pinned files in one directory under the models folder.
 /// Each file is a [`GgufArtifact`] in all but name (repository, revision,
 /// size, SHA-256), so it downloads, verifies, and keeps its receipt exactly
 /// as a GGUF file does.
@@ -24,10 +24,18 @@ impl MlxArtifact {
 }
 
 impl ModelRuntime {
-    /// Whether Hex downloads and verifies this model's files (GGUF or MLX),
-    /// rather than the system managing it.
+    /// Whether Hex downloads and verifies this model's files, rather than
+    /// the system managing it.
     pub fn is_downloaded(&self) -> bool {
-        matches!(self, Self::Gguf(_) | Self::Mlx(_))
+        matches!(self, Self::Gguf(_)) || self.directory().is_some()
+    }
+
+    /// The pinned files of a model that is a directory rather than one file.
+    pub(super) fn directory(&self) -> Option<&'static MlxArtifact> {
+        match self {
+            Self::Mlx(artifact) | Self::TinyAsr(artifact) => Some(artifact),
+            Self::Gguf(_) | Self::AppleSpeech => None,
+        }
     }
 }
 
@@ -47,7 +55,7 @@ pub(super) fn verified(directory: &Path, artifact: &MlxArtifact) -> bool {
         .all(|file| artifact_receipt_matches(&directory.join(file.local_name()), file))
 }
 
-/// Checks every file of an installed MLX model against its pin, hashing
+/// Checks every file of an installed directory model against its pin, hashing
 /// only those whose receipt no longer matches.
 pub(super) fn verify_installed_at(
     directory: &Path,
@@ -76,7 +84,7 @@ pub(super) fn verify_installed_at(
     Ok(())
 }
 
-/// Deletes an MLX model's files, receipts, and partial downloads, then its
+/// Deletes a directory model's files, receipts, and partial downloads, then its
 /// directory once nothing else is in it.
 pub(super) fn remove_installed_at(directory: &Path, artifact: &MlxArtifact) -> Result<()> {
     for file in artifact.files {
@@ -93,7 +101,7 @@ pub(super) fn remove_installed_at(directory: &Path, artifact: &MlxArtifact) -> R
     Ok(())
 }
 
-/// Downloads every file of an MLX model into its directory, skipping
+/// Downloads every file of a directory model into its directory, skipping
 /// verified copies.
 pub(super) fn download(
     model: &ModelDefinition,
@@ -101,8 +109,8 @@ pub(super) fn download(
     downloaded_bytes: &AtomicU64,
     stage: &AtomicU8,
 ) -> Result<PathBuf> {
-    let ModelRuntime::Mlx(artifact) = &model.runtime else {
-        bail!("{} is not an MLX model", model.name);
+    let Some(artifact) = model.runtime.directory() else {
+        bail!("{} is not a directory of files", model.name);
     };
     let directory = model_path(model)?;
     for file in artifact.files {

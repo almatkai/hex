@@ -33,6 +33,7 @@ impl Feature {
                     | Self::MeetingAsk
                     | Self::AntigravityRewriting
                     | Self::GigaAmMlx
+                    | Self::TinyAsr
                     | Self::RemoteDictation
             )
     }

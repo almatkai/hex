@@ -8,6 +8,31 @@ weights, renaming and re-laying-out tensors, and stores them at reduced numeric
 precision (Q8_0, Q5_0, or F32 where noted); no model was retrained or fine-tuned
 by Hex. Hex downloads every model on demand and does not ship the weights.
 
+## TinyASR (GPL-3.0)
+
+TinyASR by dkaraush and contributors, GNU General Public License v3.0 or later,
+code and models. Source: https://github.com/dkaraush/tinyasr, commit
+39021c5372df3d311c9968583c60331e03ab097b, vendored unmodified in
+[`third_party/tinyasr`](third_party/tinyasr) with the full licence text in its
+`LICENSE`.
+
+**Binaries that contain it are distributed under GPL-3.0.** Hex's own source
+stays under the MIT licence in the root `LICENSE`, which is compatible; the
+combined work (this fork's Android APKs and desktop builds) is conveyed under
+the GNU General Public License, version 3, without warranty. The complete
+corresponding source of each build is this repository at the build's commit:
+https://github.com/almatkai/hex
+
+Models, downloaded only on request from
+https://huggingface.co/TelegramMessenger/TinyASR/tree/7a22af6ecb5b28aab96afb92be6b528b079a4d7d
+and not shipped: `en-ru-uk.tzf.gz` and `kk-ky.tzf.gz`. They were trained
+primarily on YODAS v3 (ESPnet, CC BY 3.0,
+https://huggingface.co/datasets/espnet/yodas3). Beside them is
+`silero_vad.onnx.gz`, Silero VAD by Silero Team, MIT (see below), which Android
+builds ship and desktop builds download with a model.
+
+License: https://www.gnu.org/licenses/gpl-3.0.html
+
 ## PP-OCRv6
 
 PP-OCRv6 small text detection and recognition ONNX models and character

@@ -89,6 +89,8 @@ pub enum Transcriber {
     /// GigaAM Multilingual on MLX (Labs; Apple Silicon builds with `mlx`).
     #[cfg(hex_mlx)]
     Mlx(Box<crate::gigaam_mlx::Loaded>),
+    /// TinyASR on the CPU (Labs).
+    TinyAsr(Box<crate::tiny_asr::Loaded>),
     AppleSpeech(AppleSpeech),
 }
 
@@ -118,6 +120,9 @@ impl Transcriber {
             ModelRuntime::Mlx(_) => {
                 color_eyre::eyre::bail!("this build of Hex has no MLX (the `mlx` cargo feature)")
             }
+            ModelRuntime::TinyAsr(_) => crate::tiny_asr::Loaded::load_selection(selection)
+                .map(Box::new)
+                .map(Self::TinyAsr),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
         }
     }
@@ -127,29 +132,32 @@ impl Transcriber {
             Self::Gguf(model) => model.matches_selection(selection),
             #[cfg(hex_mlx)]
             Self::Mlx(model) => model.matches_selection(selection),
+            Self::TinyAsr(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
         }
     }
 
-    /// Whether the model runs inside Hex's process (GGUF or MLX), so the
+    /// Whether the model runs inside Hex's process (GGUF, MLX or TinyASR), so the
     /// engine's copy can serve meetings and host clips instead of a second.
     pub(crate) fn in_process(&self) -> bool {
         match self {
             Self::Gguf(_) => true,
             #[cfg(hex_mlx)]
             Self::Mlx(_) => true,
+            Self::TinyAsr(_) => true,
             Self::AppleSpeech(_) => false,
         }
     }
 
     /// Brings an idle GGUF model's weights back before audio arrives (see
     /// [`Parakeet::prewarm`]). Apple Speech has no weights of Hex's to warm,
-    /// and MLX loads prewarmed.
+    /// MLX loads prewarmed, and TinyASR has nothing to warm.
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
             #[cfg(hex_mlx)]
             Self::Mlx(_) => Ok(()),
+            Self::TinyAsr(_) => Ok(()),
             Self::AppleSpeech(_) => Ok(()),
         }
     }
@@ -175,6 +183,7 @@ impl Transcriber {
                 crate::dictation::pad_for_parakeet(&mut samples);
                 model.transcribe(&samples).map(|result| result.text.into())
             }
+            Self::TinyAsr(model) => model.transcribe(&samples).map(|result| result.text.into()),
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text.into()),
         }
     }
@@ -192,6 +201,7 @@ impl Transcriber {
                 crate::dictation::pad_for_parakeet(&mut samples);
                 model.transcribe(&samples)
             }
+            Self::TinyAsr(model) => model.transcribe(&samples),
             Self::AppleSpeech(model) => model.transcribe(&samples),
         }
     }
@@ -214,6 +224,7 @@ impl Transcriber {
                 crate::dictation::pad_for_parakeet(&mut samples);
                 model.transcribe(&samples)
             }
+            Self::TinyAsr(model) => model.transcribe_in(&samples, language),
             Self::AppleSpeech(model) => model.transcribe(&samples),
         }
     }
@@ -233,18 +244,21 @@ impl Transcriber {
                 crate::dictation::pad_for_parakeet(&mut samples);
                 model.transcribe(&samples)
             }
+            // TinyASR cuts the clip at pauses itself.
+            Self::TinyAsr(model) => model.transcribe(&samples),
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
         }
     }
 
     /// The finest native timings this backend gives: Apple Speech segments,
-    /// MLX's CTC words, and a GGUF model what its metadata advertises.
+    /// MLX's CTC words, TinyASR's words, and a GGUF model what its metadata advertises.
     pub fn timestamps(&self) -> crate::transcription::transcript::TimestampLevel {
         match self {
             Self::Gguf(model) => model.timestamps(),
             #[cfg(hex_mlx)]
             Self::Mlx(_) => crate::transcription::transcript::TimestampLevel::Word,
+            Self::TinyAsr(_) => crate::transcription::transcript::TimestampLevel::Word,
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
         }
     }
@@ -299,15 +313,18 @@ impl WarmTranscriber {
             Some(Transcriber::Gguf(model)) => model.model_id(),
             #[cfg(hex_mlx)]
             Some(Transcriber::Mlx(_)) => Some(TranscriptionModelId::GigaAmMultilingualMlx),
+            Some(Transcriber::TinyAsr(model)) => Some(model.selection().model),
             Some(Transcriber::AppleSpeech(_)) => Some(TranscriptionModelId::AppleSpeech),
             None => None,
         }
     }
 
-    /// The selection of the warm model when it is a GGUF model.
+    /// The selection of the warm model when it is a GGUF or TinyASR model,
+    /// which the engine can unload and load again.
     pub(crate) fn gguf_selection(&self) -> Option<&TranscriptionSelection> {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.selection(),
+            Some(Transcriber::TinyAsr(model)) => Some(model.selection()),
             _ => None,
         }
     }

@@ -69,6 +69,9 @@ contents:
     dst: /usr/share/licenses/hex/LICENSE
     file_info:
       mode: 0644
+  # TinyASR is built in, so the package is distributed under its licence.
+  - src: GPL-3.0.txt
+    dst: /usr/share/licenses/hex/GPL-3.0.txt
   - src: THIRD_PARTY_NOTICES.md
     dst: /usr/share/licenses/hex/THIRD_PARTY_NOTICES.md
     file_info:
