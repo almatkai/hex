@@ -4,6 +4,7 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.GZIPInputStream
 
 plugins {
     id("com.android.application")
@@ -42,6 +43,28 @@ val prepareSpeechModel by tasks.registering {
         } finally {
             Files.deleteIfExists(part)
         }
+    }
+}
+
+// The voice detector Russian's and Kazakh's own models need (Silero VAD, MIT), from the repository their models download
+// from at run time (ModelStore). It ships in the APK, unpacked.
+val detectorAssets = layout.buildDirectory.dir("generated/detector/assets")
+val prepareVoiceDetector by tasks.registering {
+    val url = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/silero_vad.onnx.gz"
+    val sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+    inputs.property("url", url)
+    inputs.property("sha256", sha256)
+    val destination = detectorAssets.map { it.file("silero-vad.onnx") }
+    outputs.file(destination)
+    doLast {
+        val bytes = URI(url).toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 120_000
+        }.getInputStream().use { GZIPInputStream(it).readBytes() }
+        check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == sha256) {
+            "Voice detector checksum mismatch"
+        }
+        destination.get().asFile.apply { parentFile.mkdirs() }.writeBytes(bytes)
     }
 }
 
@@ -114,7 +137,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild.cmake {
             arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-            targets += listOf("hexspeech", "hexenglish")
+            targets += listOf("hexspeech", "hexenglish", "hextiny")
         }
     }
     externalNativeBuild.cmake {
@@ -177,6 +200,7 @@ android {
     androidResources { noCompress += listOf("bin", "hextm", "valid", "capitals", "spellings", "wav") }
     sourceSets["main"].assets.srcDir(modelAssets)
     sourceSets["main"].assets.srcDir(soundAssets)
+    sourceSets["main"].assets.srcDir(detectorAssets)
     // The same plain-text Android policy ships in Settings and in the Play listing drafts.
     sourceSets["main"].assets.srcDir(rootProject.file("play/policy"))
     // The Hex words file's shared cases, read by path rather than copied (docs/specs/hex-words.md).
@@ -224,7 +248,7 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareDictationSounds, verifyInter, verifyTypingModels) }
+tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareVoiceDetector, prepareDictationSounds, verifyInter, verifyTypingModels) }
 tasks.matching { it.name == "preRemoteBuild" }.configureEach { dependsOn(requirePreviewKey) }
 // Every native library the APK ships, Hex's own and AndroidX's prebuilt ones, gets the check Hex's get when they are built
 // (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or loads a shared object, and

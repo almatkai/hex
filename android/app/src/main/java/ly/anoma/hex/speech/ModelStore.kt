@@ -17,6 +17,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 import javax.net.ssl.HttpsURLConnection
 
 /** Whether the phone's network costs nothing per byte, as Android judges it: true on most Wi-Fi, false on mobile data or a
@@ -39,11 +40,16 @@ internal interface OfflineScreen
 
 /** Hex's network operation: an explicit, fixed model GET from Hex's own screens, each file pinned by revision, size and
  * SHA-256 ([small] from setup or Dictation settings, [english] from Labs or, with Labs › Pick the English model for this
- * phone, when Hex is opened). The keyboard never calls it. A wifiFirst download (both models, whoever asked) waits for
- * an unmetered network ([State.WaitingForWifi]) unless the person chooses mobile data. */
+ * phone, when Hex is opened, [russian] and [kazakh] from Dictation settings or Home). The keyboard never calls it. A
+ * wifiFirst download (every model, whoever asked) waits for an unmetered network ([State.WaitingForWifi]) unless the
+ * person chooses mobile data. A gzipped download names its [unpacked] contents, which are checked too and are all that
+ * stays on the phone. */
 internal class ModelStore private constructor(private val name: String, private val size: Long, private val hash: String,
                                               private val url: String, private val extension: String,
-                                              internal val wifiFirst: Boolean = false) {
+                                              internal val wifiFirst: Boolean = false,
+                                              private val unpacked: Contents? = null) {
+    /** A file, by its exact size and SHA-256. */
+    internal class Contents(val size: Long, val hash: String)
     companion object {
         /** Whisper small, the default speech model. */
         val small = ModelStore("whisper-small", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
@@ -53,7 +59,39 @@ internal class ModelStore private constructor(private val name: String, private 
         val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",
             "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf",
             "gguf", wifiFirst = true)
+        /** Russian and Kazakh dictation: TinyASR's models, from its authors' own repository. */
+        private const val TINY = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models"
+        val russian = ModelStore("tinyasr-en-ru-uk", 33400935L, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+            "$TINY/en-ru-uk.tzf.gz", "tzf", wifiFirst = true,
+            unpacked = Contents(38257705L, "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"))
+        val kazakh = ModelStore("tinyasr-kk-ky", 37766858L, "9af0bc3bb49824d7c5e02a9f81118b19d5d8984af75479a8ab18e8e0ccc7bd12",
+            "$TINY/kk-ky.tzf.gz", "tzf", wifiFirst = true,
+            unpacked = Contents(42249763L, "10a4794ec58ad81a25be9e41e15c06f7a0e8fb567091730cdf69309a50a094fd"))
+
+        /** Unpacks [from] into [to] and returns whether that is exactly [contents]; stops as soon as it is longer. [each]
+         * runs every write, so a deleted download can stop it. */
+        internal fun unpack(from: File, to: File, contents: Contents, each: (() -> Unit) -> Unit = { it() }): Boolean {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            GZIPInputStream(from.inputStream(), 128 * 1024).use { input ->
+                FileOutputStream(to).use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        total += count
+                        if (total > contents.size) return false
+                        digest.update(buffer, 0, count)
+                        each { output.write(buffer, 0, count) }
+                    }
+                    output.fd.sync()
+                }
+            }
+            return total == contents.size && digest.digest().joinToString("") { "%02x".format(it) } == contents.hash
+        }
     }
+    /** What stays on the phone: the download itself, unless it is gzipped. */
+    private val contents = unpacked ?: Contents(size, hash)
 
     enum class Problem { Connection, Server, Space }
     sealed interface State {
@@ -78,12 +116,13 @@ internal class ModelStore private constructor(private val name: String, private 
     /** The [generation] of the last transfer started: one stopping after [delete] cleans up only while no newer one began. */
     private var transferring = -1
     /** The installed file's name, after its SHA-256. */
-    internal val fileName get() = "$name-$hash.$extension"
+    internal val fileName get() = "$name-${contents.hash}.$extension"
     private fun path(context: Context) = File(context.noBackupFilesDir, fileName)
     private fun part(context: Context) = partIn(context.noBackupFilesDir)
     private fun partIn(dir: File) = File(dir, "$name-$hash.part")
+    private fun unpackingIn(dir: File) = File(dir, "$name-$hash.unpacking")
     fun installed(context: Context) = installedIn(context.noBackupFilesDir)
-    internal fun installedIn(dir: File) = File(dir, fileName).takeIf { it.isFile && it.length() == size }
+    internal fun installedIn(dir: File) = File(dir, fileName).takeIf { it.isFile && it.length() == contents.size }
     /** The download's size, said before it starts. */
     val megabytes get() = ((size + 500_000) / 1_000_000).toInt()
     /** The file checked against its SHA-256 in this process, so it is hashed once, not at every load. */
@@ -97,7 +136,7 @@ internal class ModelStore private constructor(private val name: String, private 
         if (checked == file) return file
         val digest = MessageDigest.getInstance("SHA-256")
         val ok = runCatching { file.inputStream().use { input -> pump(input) { buffer, count -> digest.update(buffer, 0, count) } } }.isSuccess &&
-            digest.digest().joinToString("") { "%02x".format(it) } == hash
+            digest.digest().joinToString("") { "%02x".format(it) } == contents.hash
         if (ok) { checked = file; return file }
         synchronized(this) { file.delete(); if (!running) progress.value = State.Available }
         return null
@@ -116,7 +155,7 @@ internal class ModelStore private constructor(private val name: String, private 
         running = false
         waiting = false
         checked = null
-        File(dir, fileName).delete(); partIn(dir).delete()
+        File(dir, fileName).delete(); partIn(dir).delete(); unpackingIn(dir).delete()
         progress.value = State.Available
     }
     /** Whether a transfer of the current generation runs. */
@@ -142,7 +181,7 @@ internal class ModelStore private constructor(private val name: String, private 
      * clears whatever it wrote last, unless a download asked for since owns the files and the state now. */
     @Synchronized internal fun endedStopped(mine: Int, dir: File): Boolean {
         if (generation == mine) { running = false; return false }
-        if (transferring == mine && !waiting) { partIn(dir).delete(); File(dir, fileName).delete(); progress.value = State.Available }
+        if (transferring == mine && !waiting) { partIn(dir).delete(); unpackingIn(dir).delete(); File(dir, fileName).delete(); progress.value = State.Available }
         return true
     }
 
@@ -177,8 +216,11 @@ internal class ModelStore private constructor(private val name: String, private 
     @Synchronized fun refresh(context: Context) {
         val app = context.applicationContext as Application
         if (!watching) { watching = true; app.registerActivityLifecycleCallbacks(foreground) }
-        if (installed(app) != null) progress.value = State.Ready
-        else if (progress.value == State.Ready) progress.value = State.Available
+        if (installed(app) != null) {
+            progress.value = State.Ready
+            // The archive of an unpacked model, when Hex was closed between installing the one and deleting the other.
+            if (!running) { part(app).delete(); unpackingIn(app.noBackupFilesDir).delete() }
+        } else if (progress.value == State.Ready) progress.value = State.Available
     }
 
     // Android closes a backgrounded app's connections, and a swipe from recents or a reboot ends the process.
@@ -244,7 +286,7 @@ internal class ModelStore private constructor(private val name: String, private 
     /** Returns false, after deleting the partial file, when the finished file fails the checksum. */
     private fun transfer(app: Context, part: File, mine: Int): Boolean {
         owned(mine) { if (part.length() > size) part.delete() }
-        if (app.noBackupFilesDir.usableSpace <= size - part.length() + 8_000_000) throw Failure(Problem.Space)
+        if (app.noBackupFilesDir.usableSpace <= size - part.length() + (unpacked?.size ?: 0) + 8_000_000) throw Failure(Problem.Space)
         val digest = MessageDigest.getInstance("SHA-256")
         var total = part.length()
         if (total > 0) part.inputStream().use { input -> pump(input) { buffer, count -> digest.update(buffer, 0, count) } }
@@ -272,9 +314,13 @@ internal class ModelStore private constructor(private val name: String, private 
         } finally { http.disconnect() }
         if (total < size) throw IOException("Model download ended early")
         if (digest.digest().joinToString("") { "%02x".format(it) } != hash) { owned(mine) { part.delete() }; return false }
+        val whole = if (unpacked == null) part else unpackingIn(app.noBackupFilesDir).also {
+            if (!unpack(part, it, unpacked) { write -> owned(mine, write) }) { owned(mine) { it.delete(); part.delete() }; return false }
+        }
         synchronized(this) {
             if (generation != mine) throw Deleted()
-            Files.move(part.toPath(), path(app).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(whole.toPath(), path(app).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            part.delete()
             forgetMobileData(app)
         }
         return true

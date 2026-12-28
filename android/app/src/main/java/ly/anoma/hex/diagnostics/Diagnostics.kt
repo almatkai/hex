@@ -31,6 +31,7 @@ import ly.anoma.hex.keyboard.TapCounts
 import ly.anoma.hex.keyboard.TapPlay
 import ly.anoma.hex.keyboard.tap
 import ly.anoma.hex.keyboard.vibrates
+import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.DictationTimes
 import ly.anoma.hex.speech.Engine
@@ -41,6 +42,7 @@ import ly.anoma.hex.speech.ModelChoiceState
 import ly.anoma.hex.speech.ModelChoiceStore
 import ly.anoma.hex.speech.NotCounted
 import ly.anoma.hex.speech.ModelStore
+import ly.anoma.hex.speech.OwnModel
 import ly.anoma.hex.speech.RanOn
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.engineFor
@@ -212,6 +214,7 @@ internal object Diagnostics {
                 "; dictation threads: ${SpeechModel.threads} ${runCatching { poolWords(SpeechModel.dictationCores()) }.getOrDefault("not known")}",
             fasterEnglishLine(SpeechPreferences(c).fastEnglish, ModelStore.english.installed(c) != null,
                 engineFor(SpeechPreferences(c).options(null))),
+            OwnModel.downloaded(c).let { ownModelsLine(it, engineFor(SpeechPreferences(c).options(null), it)) },
         ) + SpeechPreferences(c).let { s ->
             modelChoiceLines(s.pickModel, s.fastEnglishOffByHand, s.fastEnglish, ModelChoiceStore(c).state, ModelChoiceStore.decodeScale())
         } + haptics(c)
@@ -467,6 +470,12 @@ internal fun fasterEnglishLine(on: Boolean, downloaded: Boolean, engine: Engine)
     "Faster English dictation: ${if (on) "on" else "off"}, ${if (downloaded) "downloaded" else "not downloaded"}; " +
         "the dictation language now uses ${if (engine == Engine.English && downloaded) "faster" else "standard"} dictation"
 
+/** Russian's and Kazakh's own models in the report: which are downloaded, and whether a dictation now uses one. */
+internal fun ownModelsLine(downloaded: Set<DictationLanguage>, engine: Engine) =
+    "Language models: " + OwnModel.entries.joinToString(", ") {
+        "${it.name} ${if (it.language in downloaded) "downloaded" else "not downloaded"}"
+    } + "; the dictation language now uses ${OwnModel.of(engine)?.let { "${it.name}'s own" } ?: "no language's own"}"
+
 /** Labs › Pick the English model for this phone in the report: whether it is on, what it decided and when, the median it
  * decides on against the threshold, how far along the English dictations in a row are, and how many dictations didn't
  * count, by reason. Numbers only, as the phone keeps them; never names an engine. [scale] is a debug build's stand-in
@@ -568,6 +577,10 @@ internal fun ranOn(ran: RanOn) = when (ran) {
     RanOn.LowMemory -> "standard dictation, as the phone was low on memory for faster English dictation"
     RanOn.LoadFailed -> "standard dictation, as faster English dictation's model didn't load"
     RanOn.FasterFailed -> "standard dictation, after faster English dictation failed (its try is in the decode's time)"
+    RanOn.Own -> "the language's own model"
+    RanOn.OwnNotReady -> "standard dictation, as the language's own model didn't load or failed its check"
+    RanOn.OwnFailed -> "standard dictation, after the language's own model failed (its try is in the decode's time)"
+    RanOn.OwnEmpty -> "standard dictation, after the language's own model heard nothing (its try is in the decode's time)"
 }
 
 /** The last real dictation's durations (MicCapture's [DictationTimes]), or that there was none since Hex started. */

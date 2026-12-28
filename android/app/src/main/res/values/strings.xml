@@ -177,6 +177,12 @@
     <!-- Labs › Dictation › Pick the English model for this phone, off by default. %1$d: the download's size in MB. -->
     <string name="pick_model">Pick the English model for this phone</string>
     <string name="pick_model_detail">If English dictation is slow here, Hex downloads its faster English model (%1$d MB) on Wi-Fi and uses it.</string>
+    <!-- Dictation › Speech model and Home: a language's own model (OwnModel). %1$s: the language in its own name, "Русский";
+         %1$d: the download's size in MB. Never name a speech engine or model in these. -->
+    <string name="own_model">Speech model for %1$s</string>
+    <string name="own_model_available">Recommended: more accurate and faster. %1$d MB, one time.</string>
+    <string name="own_model_ready">In use on this phone, even offline</string>
+    <string name="own_model_listening">Downloaded, but not used while Automatic listens for the language</string>
     <string name="listen_for_language">Automatic listens for the language</string>
     <string name="listen_for_language_detail">Dictates in the language you speak, out of your keyboard’s and phone’s languages.</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never

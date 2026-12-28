@@ -78,3 +78,23 @@ target_link_libraries(hexenglish PRIVATE -Wl,--start-group ${BINARY_DIR}/src/lib
 target_link_options(hexenglish PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 add_custom_command(TARGET hexenglish POST_BUILD VERBATIM
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hexenglish> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
+
+# Russian and Kazakh dictation: TinyASR (third_party/tinyasr, GPL-3.0-or-later), pure Rust, in a library of its own,
+# libhextiny.so, loaded only once one of its models is on the phone. ../rust wraps it as a static library that catches
+# panics; Cargo decides what is out of date. Rust's standard library calls prctl to name threads: --wrap sends that call
+# to hextiny.cpp, so the import check holds as it is.
+find_program(CARGO_EXECUTABLE cargo HINTS $ENV{CARGO_HOME}/bin $ENV{HOME}/.cargo/bin /opt/homebrew/opt/rustup/bin REQUIRED)
+set(HEXTINY_TARGET ${CMAKE_BINARY_DIR}/hextiny)
+set(HEXTINY_LIB ${HEXTINY_TARGET}/aarch64-linux-android/release/libhextiny.a)
+add_custom_target(hextiny_rust VERBATIM
+    COMMAND ${CMAKE_COMMAND} -E env --unset=RUSTFLAGS CARGO_TARGET_DIR=${HEXTINY_TARGET} CARGO_TARGET_AARCH64_LINUX_ANDROID_AR=${CMAKE_AR}
+        ${CARGO_EXECUTABLE} build --release --locked --lib --target aarch64-linux-android
+        --manifest-path ${CMAKE_CURRENT_LIST_DIR}/../rust/Cargo.toml
+    BYPRODUCTS ${HEXTINY_LIB})
+add_library(hextiny SHARED hextiny.cpp)
+add_dependencies(hextiny hextiny_rust)
+target_compile_features(hextiny PRIVATE cxx_std_17)
+target_link_libraries(hextiny PRIVATE ${HEXTINY_LIB} log)
+target_link_options(hextiny PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--wrap=prctl)
+add_custom_command(TARGET hextiny POST_BUILD VERBATIM
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hextiny> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
