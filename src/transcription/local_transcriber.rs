@@ -710,7 +710,8 @@ impl GgufTranscriber {
     /// the minimum duration, then Unified English's trailing silence.
     pub(crate) fn transcribe_clip(&mut self, mut samples: Vec<f32>) -> Result<String> {
         pad_gguf_samples(&mut samples, Some(self.model_id()));
-        self.transcribe(&samples)
+        self.transcribe_with_language(&samples)
+            .map(|heard| heard.text)
     }
 
     /// [`Self::transcribe_clip`] with the model's own segment and word times,
@@ -1119,7 +1120,7 @@ impl ModelSwap {
             SwapState::Ready {
                 selection,
                 transcriber,
-            } => (selection, transcriber.preference),
+            } => (selection, transcriber.preference()),
             SwapState::NeedsReload { selection, device } => (selection, *device),
             SwapState::Reloading {
                 wanted,
@@ -1356,7 +1357,7 @@ impl ModelSwap {
             unreachable!();
         };
         self.loaded = selection;
-        self.device = transcriber.preference;
+        self.device = transcriber.preference();
         Some(*transcriber)
     }
 

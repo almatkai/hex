@@ -62,6 +62,7 @@ impl Loaded {
         &self.selection
     }
 
+    #[cfg(target_os = "macos")]
     pub fn matches_selection(&self, selection: &TranscriptionSelection) -> bool {
         &self.selection == selection
     }

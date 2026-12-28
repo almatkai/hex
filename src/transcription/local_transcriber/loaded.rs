@@ -5,7 +5,8 @@ use std::sync::atomic::AtomicBool;
 
 use color_eyre::eyre::Result;
 
-use super::{GgufTranscriber, TimedSpan, check_canceled};
+use super::{GgufTranscriber, TimedSpan, check_canceled, device};
+use crate::app_settings::TranscriptionDevice;
 use crate::transcription::models::{
     ModelRuntime, TranscriptionModelId, TranscriptionSelection, validate,
 };
@@ -21,6 +22,9 @@ pub enum LocalTranscriber {
 /// A TinyASR model with what `hex status` and Settings say about it.
 pub struct TinyTranscriber {
     model: crate::tiny_asr::Loaded,
+    /// Settings › Speech engine when it loaded, so a model swap knows this
+    /// load answers that setting. The model itself stays on the CPU.
+    preference: TranscriptionDevice,
     backend: crate::transcription::SpeechBackend,
 }
 
@@ -41,11 +45,13 @@ impl LocalTranscriber {
                 .map(Box::new)
                 .map(Self::Gguf);
         }
+        let preference = device();
         let model = crate::tiny_asr::Loaded::load_selection(selection)?;
         // It is on the CPU by design, not because a GPU failed.
         gpu_health::set_auto_on_cpu(false);
         Ok(Self::TinyAsr(Box::new(TinyTranscriber {
             model,
+            preference,
             backend: crate::transcription::SpeechBackend {
                 kind: "cpu".into(),
                 device: "TinyASR".into(),
@@ -96,6 +102,14 @@ impl LocalTranscriber {
         match self {
             Self::Gguf(model) => model.streams_buffered_parakeet(),
             Self::TinyAsr(_) => false,
+        }
+    }
+
+    /// Settings › Speech engine as this model was loaded for it.
+    pub(super) fn preference(&self) -> TranscriptionDevice {
+        match self {
+            Self::Gguf(model) => model.preference,
+            Self::TinyAsr(tiny) => tiny.preference,
         }
     }
 
