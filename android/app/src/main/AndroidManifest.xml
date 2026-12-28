@@ -84,5 +84,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Hex Remote's pairing QR scanner (zxing-android-embedded). The library declares it sensorLandscape, which
+             turns a phone held upright on its side; follow the phone instead. -->
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullUser" tools:replace="android:screenOrientation" />
     </application>
 </manifest>

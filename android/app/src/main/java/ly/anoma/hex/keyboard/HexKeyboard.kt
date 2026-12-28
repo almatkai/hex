@@ -342,6 +342,8 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Hex Remote: the keyboard is in use, so the PC is asked now and the next dictation finds it at once.
+        ly.anoma.hex.speech.RemoteLink.touch(this)
         matchNavigationBar()
         expireClips()
         // A subtype or lab change may have arrived while no view existed: it shows the right one.

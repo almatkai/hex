@@ -863,12 +863,27 @@ impl WindowsDesktopHost {
         }
     }
 
+    /// Labs › Remote dictation: a paired phone asked for an installed model
+    /// and language. It stands like a choice made in the picker, until the
+    /// layout or the app in front changes again.
+    fn switch_for_phone(&mut self) {
+        let Some(selection) = crate::local_api::remote::take_requested_selection() else {
+            return;
+        };
+        self.manual_choice();
+        if selection != self.settings.transcription {
+            self.checking = false;
+            self.start_preparation(selection, true);
+        }
+    }
+
     pub(crate) fn refresh(&mut self) {
         if crate::transcription::other_model::take_request() {
             self.swap_model();
         }
         self.switch_with_keyboard();
         self.switch_with_app();
+        self.switch_for_phone();
         let mut checked = false;
         if let Some(result) = self.preparation.poll() {
             let automatic = self.automatic_preparation.take();

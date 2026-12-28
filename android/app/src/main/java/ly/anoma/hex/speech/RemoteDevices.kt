@@ -35,6 +35,9 @@ private fun remoteUrl(value: String): HttpUrl {
     return url
 }
 
+/** Stands for a PC model in [RemoteDevices.model]: this language is transcribed on the phone, never on a PC. */
+internal const val ON_PHONE = "phone"
+
 internal data class RemotePairing(val url: HttpUrl, val code: String) {
     companion object {
         fun parse(text: String): RemotePairing {
@@ -74,6 +77,17 @@ internal class RemoteDevices(context: Context) {
         set(value) { prefs.edit().putBoolean("phone-only", value).apply() }
 
     val hasDevices get() = prefs.getInt("device-count", 0) > 0
+
+    /** The PC model chosen in the Hex menu for dictating in [language] (a code such as "ru"); null leaves the choice
+     * to the PC, which uses its own model for the language, and [ON_PHONE] keeps the language on this phone. One
+     * choice per language. */
+    fun model(language: String): String? = prefs.getString("model-$language", null)
+
+    fun setModel(language: String, model: String?) {
+        val edit = prefs.edit()
+        if (model == null) edit.remove("model-$language") else edit.putString("model-$language", model)
+        edit.apply()
+    }
 
     fun read(): List<RemoteDevice> {
         val saved = prefs.getString("devices", null) ?: return emptyList()

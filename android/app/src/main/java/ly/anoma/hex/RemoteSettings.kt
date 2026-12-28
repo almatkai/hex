@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
@@ -25,12 +28,18 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.ON_PHONE
 import ly.anoma.hex.speech.RemoteDevice
 import ly.anoma.hex.speech.RemoteDevices
 import ly.anoma.hex.speech.RemotePairing
+import ly.anoma.hex.speech.RemoteProblem
+import ly.anoma.hex.speech.RemoteStatus
 import ly.anoma.hex.speech.pairRemote
+import ly.anoma.hex.speech.remoteStatus
 
 @Composable
 internal fun RemoteSettings(link: String? = null) {
@@ -46,6 +55,26 @@ internal fun RemoteSettings(link: String? = null) {
     var note by remember(link) { mutableStateOf(if (link != null && incoming == null) R.string.remote_bad_pairing else null) }
     var busy by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
+    // What the preferred PC last answered, asked again every few seconds while this page shows it.
+    var status by remember { mutableStateOf<RemoteStatus?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    // Counts the model choices made here, so their rows read the saved choice again.
+    var picks by remember { mutableIntStateOf(0) }
+    val preferred = devices.firstOrNull()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(preferred, enabled, phoneOnly) {
+        status = null
+        if (preferred == null || !enabled || phoneOnly) return@LaunchedEffect
+        // Only while the page is on screen: a locked or backgrounded phone asks the PC nothing.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                checking = status == null
+                status = withContext(Dispatchers.IO) { remoteStatus(context, preferred) }
+                checking = false
+                delay(10_000)
+            }
+        }
+    }
 
     fun work(error: Int = R.string.remote_storage_error, action: suspend () -> Unit) {
         if (busy) return
@@ -93,8 +122,10 @@ internal fun RemoteSettings(link: String? = null) {
                 phoneOnly, noteLines = Int.MAX_VALUE) { storage.phoneOnly = it; phoneOnly = it }
             devices.forEachIndexed { index, device ->
                 Rule()
-                Entry(device.name, if (index == 0) stringResource(R.string.remote_preferred) else
-                    stringResource(R.string.remote_fallback_number, index + 1), value = "")
+                // The preferred PC says whether it answers right now, and what it dictates with.
+                Entry(device.name, if (index == 0) listOfNotNull(stringResource(R.string.remote_preferred),
+                    if (phoneOnly) null else statusText(status, checking)).joinToString(" · ") else
+                    stringResource(R.string.remote_fallback_number, index + 1), value = "", noteLines = Int.MAX_VALUE)
                 if (!busy) Row(Modifier.padding(horizontal = 4.dp)) {
                     if (index > 0) Action(stringResource(R.string.remote_move_up)) {
                         val ordered = devices.toMutableList()
@@ -102,6 +133,30 @@ internal fun RemoteSettings(link: String? = null) {
                         save(ordered)
                     }
                     Action(stringResource(R.string.remote_remove)) { save(devices - device) }
+                }
+            }
+            // One PC model per dictation language, among the models installed there; the same choice as the Hex
+            // menu's. A tap moves to the next: the PC's own choice, then each of its models for the language.
+            val online = status as? RemoteStatus.Online
+            if (!phoneOnly && online != null && online.switchable) {
+                Rule()
+                Entry(stringResource(R.string.remote_models_title), stringResource(R.string.remote_models_detail),
+                    value = "", noteLines = Int.MAX_VALUE)
+                DictationLanguage.entries.forEach { language ->
+                    val fitting = online.models.filter { language.code in it.languages }
+                    if (fitting.isNotEmpty()) {
+                        // The PC's choice, each of its models, then this phone, which keeps the language off the PC.
+                        val choices = listOf<String?>(null) + fitting.map { it.id } + ON_PHONE
+                        val current = remember(picks, online) { storage.model(language.code).takeIf { it in choices } }
+                        Entry(language.label, value = when (current) {
+                            null -> stringResource(R.string.remote_model_pc_choice)
+                            ON_PHONE -> stringResource(R.string.remote_where_phone)
+                            else -> fitting.first { it.id == current }.name
+                        }, action = {
+                            storage.setModel(language.code, choices[(choices.indexOf(current) + 1) % choices.size])
+                            picks++
+                        })
+                    }
                 }
             }
             Rule()
@@ -147,6 +202,20 @@ internal fun RemoteSettings(link: String? = null) {
         if (busy) Entry(stringResource(R.string.remote_working), value = "")
         note?.let { Entry(stringResource(it), value = "", titleLines = Int.MAX_VALUE) }
     }
+}
+
+/** Whether the preferred PC answers, in the Hex menu's words. */
+@Composable
+private fun statusText(status: RemoteStatus?, checking: Boolean): String = when (status) {
+    null -> stringResource(if (checking) R.string.remote_status_checking else R.string.remote_status_unreachable)
+    is RemoteStatus.Online -> status.modelName?.let { stringResource(R.string.remote_status_model, it) }
+        ?: stringResource(R.string.remote_status_connected)
+    is RemoteStatus.Offline -> stringResource(when (status.problem) {
+        RemoteProblem.NoTailscale -> R.string.remote_status_tailscale
+        RemoteProblem.Unreachable -> R.string.remote_status_unreachable
+        RemoteProblem.Unpaired -> R.string.remote_status_unpaired
+        RemoteProblem.NoModel, RemoteProblem.Failed -> R.string.remote_status_failed
+    })
 }
 
 private fun readPairingQr(context: Context, uri: Uri): String {
