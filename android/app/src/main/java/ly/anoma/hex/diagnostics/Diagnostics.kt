@@ -213,7 +213,8 @@ internal object Diagnostics {
                 (if (ModelStore.small.installed(c) != null) "installed" else "not installed") +
                 "; dictation threads: ${SpeechModel.threads} ${runCatching { poolWords(SpeechModel.dictationCores()) }.getOrDefault("not known")}",
             fasterEnglishLine(SpeechPreferences(c).fastEnglish, ModelStore.english.installed(c) != null,
-                engineFor(SpeechPreferences(c).options(null))),
+                engineFor(SpeechPreferences(c).options(null), OwnModel.downloaded(c))),
+            "Model picked by hand: ${SpeechPreferences(c).phoneModel?.title ?: "none"}",
             OwnModel.downloaded(c).let { ownModelsLine(it, engineFor(SpeechPreferences(c).options(null), it)) },
         ) + SpeechPreferences(c).let { s ->
             modelChoiceLines(s.pickModel, s.fastEnglishOffByHand, s.fastEnglish, ModelChoiceStore(c).state, ModelChoiceStore.decodeScale())

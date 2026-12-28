@@ -63,14 +63,14 @@ private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
     Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
-    Styles(R.string.settings_style),
+    Styles(R.string.settings_style), Models(R.string.phone_model),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound);
     val parent get() = when (this) {
         Diagnostics, KeyColors, HoldDelays, Sounds -> Labs
-        Language, Styles, Replacements, WordsFile -> Dictation
+        Language, Styles, Models, Replacements, WordsFile -> Dictation
         Layout, Height -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -166,6 +166,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val signature = remember(revision) { speech.signature }
     val fastEnglish = remember(revision) { speech.fastEnglish }
     val pickModel = remember(revision) { speech.pickModel }
+    val phoneModel = remember(revision) { speech.phoneModel }
     // Labs › Pick the English model for this phone chose faster English dictation, and nobody turned it off since.
     val chosenForPhone = remember(revision) { pickModel && !speech.fastEnglishOffByHand && ModelChoiceStore(context).state.decided }
     val learnFixes = remember(revision) { speech.learnFixes }
@@ -339,7 +340,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             practiceCard = it.boundsInWindow()
                             practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
                         }) { practice = it }
-                        OwnModelCard(automatic, listening)
+                        OwnModelCard(automatic, listening, phoneModel)
                         Updates.HomeCard()
                         Card {
                             listOf(Page.Dictation, Page.Keyboard, Page.Privacy, Page.Labs).forEachIndexed { i, dest ->
@@ -393,14 +394,23 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                         Card {
+                            val inUse = modelInUse(speech)
                             val action = modelAction(model)
-                            Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
-                                if (action != null) download else null)
+                            // The model every dictation on this phone uses, or Automatic, and which one that is now.
+                            Entry(stringResource(R.string.phone_model),
+                                if (phoneModel?.title == inUse) null else stringResource(R.string.phone_model_now, inUse),
+                                phoneModel?.title ?: stringResource(R.string.settings_automatic), { open(Page.Models) })
+                            // The standard model's first download, until it is here; after that it is one of the models above.
+                            if (model != ModelStore.State.Ready) {
+                                Rule()
+                                Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
+                                    if (action != null) download else null)
+                            }
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
                             val size = ModelStore.english.megabytes
-                            val line = if (!fastEnglish || listening) null else if (chosenForPhone) when (english) {
+                            val line = if (!fastEnglish || listening || phoneModel != null) null else if (chosenForPhone) when (english) {
                                 ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
                                 ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
                                 is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
@@ -408,8 +418,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 ModelStore.State.Available -> null
                             } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
-                            // Russian's and Kazakh's own models, the dictation language's first.
-                            for (own in ownModels(automatic)) { Rule(); OwnModelRow(own, listening) }
                         }
                     }
                     Page.Keyboard -> {
@@ -509,7 +517,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         ModelStore.State.Ready -> Entry(stringResource(R.string.fast_english_ready, size),
                                             value = stringResource(R.string.fast_english_delete),
                                             action = {
-                                                ModelStore.english.delete(context); speech.fastEnglish = false
+                                                deletePhoneModel(context, speech, PhoneModel.Parakeet); speech.fastEnglish = false
                                                 speech.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(false, speech.fastEnglishOffByHand)
                                             })
                                     }
@@ -797,6 +805,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
                         }
                     }
+                    Page.Models -> PhoneModelPage(speech, phoneModel)
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout
                         // Layouts and dictation languages are separate lists that happen to match today.

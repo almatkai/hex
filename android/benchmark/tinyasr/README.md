@@ -9,6 +9,17 @@ The same 150 recordings per language from [FLEURS](https://huggingface.co/datase
 
 No engine left a recording empty. Text is compared lowercased, without punctuation and with ё as е. Numbers a reference writes as digits count as errors for an engine that writes words, and the other way round.
 
+Each model on the languages it isn't named for, since **Model on this phone** gives a picked one every dictation. 150 English test recordings of the same FLEURS split (`en_us`), and the 150 Russian ones above:
+
+| Asked for | Russian WER | English WER | Empty, Russian and English |
+| --- | ---: | ---: | ---: |
+| KK-KY, Kazakh, greedy (as the app does) | 13.47% | 26.50% | 0, 4 |
+| EN-RU-UK, Russian | 6.70% | 46.91% | 0, 50 |
+| EN-RU-UK, English | 99.90% | 7.99% | 59, 0 |
+| EN-RU-UK, Russian, then English unless that came out mostly in Cyrillic (as the app does) | **6.70%** | **7.99%** | 0, 0 |
+
+The last row chose the right language for all 300. KK-KY kept Kazakh, Russian and English apart in one of two recordings joined from the three; in the other it dropped the English end. Two are too few to say how often.
+
 Median time per recording, 4 threads on an otherwise idle Apple M5 Pro, every 12th recording (13 per language). These are a Mac's times: read the ratios, not what a phone takes. No phone was measured.
 
 | | Russian | Kazakh |

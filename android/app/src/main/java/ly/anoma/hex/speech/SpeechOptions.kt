@@ -150,7 +150,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val replacements: List<WordReplacement> = emptyList(),
                                    /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
-                                   val candidates: List<DictationLanguage> = emptyList()) {
+                                   val candidates: List<DictationLanguage> = emptyList(),
+                                   /** The model picked for this phone's dictations; null: Automatic, by language. */
+                                   val model: PhoneModel? = null) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -257,6 +259,10 @@ internal class SpeechPreferences(private val context: Context) {
     var wordReplacements: List<WordReplacement>
         get() = WordReplacements.decode(prefs.getString("wordReplacements", null).orEmpty())
         set(value) { prefs.edit().putString("wordReplacements", WordReplacements.encode(WordReplacements.valid(value))).apply() }
+    // Dictation › Model on this phone (null: Automatic, by language). A PC's model is chosen apart (RemoteDevices).
+    var phoneModel: PhoneModel?
+        get() = PhoneModel.matching(prefs.getString("phoneModel", null))
+        set(value) { prefs.edit().putString("phoneModel", value?.name).apply() }
     // Labs › Faster English dictation, off by default: English dictations use the downloaded faster model once it is there.
     var fastEnglish: Boolean
         get() = prefs.getBoolean("fastEnglish", false)
@@ -299,6 +305,6 @@ internal class SpeechPreferences(private val context: Context) {
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
             vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates)
+            if (customVocabulary) wordReplacements else emptyList(), candidates, phoneModel)
     }
 }

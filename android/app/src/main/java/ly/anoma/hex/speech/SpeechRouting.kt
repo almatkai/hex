@@ -9,9 +9,13 @@ internal enum class Engine { Standard, English, Russian, Kazakh }
  * with today's model: the faster one only writes the English it hears. So does Automatic choosing among several
  * languages (Labs › Automatic listens for the language): which one was spoken is known only once today's model heard it.
  * Russian and Kazakh use their own model under the same conditions once it is on the phone ([downloaded]): having
- * downloaded it is the choice, so there is no switch, and without it nothing changes. */
+ * downloaded it is the choice, so there is no switch, and without it nothing changes.
+ * A model picked by hand ([SpeechOptions.model]) comes before all of that, whatever the language, once it is on the
+ * phone; only a translated dictation still needs today's. */
 internal fun engineFor(options: SpeechOptions, downloaded: Set<DictationLanguage> = emptySet()): Engine = when {
-    options.translate || options.candidates.size > 1 -> Engine.Standard
+    options.translate -> Engine.Standard
+    options.model != null && OwnModel.of(options.model.engine).let { it == null || it.language in downloaded } -> options.model.engine
+    options.candidates.size > 1 -> Engine.Standard
     options.spoken == DictationLanguage.English -> if (options.fastEnglish) Engine.English else Engine.Standard
     options.spoken in downloaded -> OwnModel.of(options.spoken)?.engine ?: Engine.Standard
     else -> Engine.Standard

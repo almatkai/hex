@@ -18,8 +18,9 @@ import ly.anoma.hex.speech.RemoteDevices
 import ly.anoma.hex.speech.RemoteLink
 import ly.anoma.hex.speech.RemoteProblem
 import ly.anoma.hex.speech.RemoteStatus
-import ly.anoma.hex.speech.openDictationSettings
+import ly.anoma.hex.speech.phoneModelChoices
 import ly.anoma.hex.speech.phoneModelName
+import ly.anoma.hex.speech.pickPhoneModel
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -32,6 +33,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
         Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
         Where(R.string.remote_menu_where), PcModel(R.string.remote_menu_where),
+        PhoneModel(R.string.phone_model),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
@@ -142,11 +144,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                             else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
                         row(context.getString(R.string.remote_model_for, language.label), more(model)) { show(Page.PcModel) }
                     }
-                    // Dictation stays on this phone: the model it uses for the dictation language, which Dictation settings change.
+                    // Dictation stays on this phone: the model it uses, and the page that picks another.
                     if (!linked || remote.phoneOnly || remote.model(prefs.spoken.code) == ON_PHONE)
-                        row(context.getString(R.string.phone_model_for, prefs.spoken.label), more(phoneModelName(context, prefs))) {
-                            close(); openDictationSettings(context)
-                        }
+                        row(s(R.string.phone_model), more(phoneModelName(context, prefs))) { show(Page.PhoneModel) }
                 }
                 if (prefs.translation && prefs.translatable)
                     row(s(R.string.keyboard_menu_next_dictation),
@@ -201,6 +201,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 row(s(R.string.remote_where_phone), if (remote.phoneOnly) chosen else "") { remote.phoneOnly = true; show(next, keep = true) }
                 if (!remote.phoneOnly && status is RemoteStatus.Online && !status.switchable) note(s(R.string.remote_model_update))
                 row(s(R.string.remote_check_again), "") { pcStatus(force = true); show(next, keep = true) }
+            }
+            Page.PhoneModel -> phoneModelChoices(context, prefs, chosen).forEach { (model, mark) ->
+                row(model?.title ?: s(R.string.keyboard_menu_automatic), mark) { pickPhoneModel(context, prefs, model); home() }
             }
             // One choice per dictation language: change Language, then choose its model here.
             Page.PcModel -> {

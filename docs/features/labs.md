@@ -2908,13 +2908,16 @@ Windows only; the macOS MLX build has not been compiled or run.
 ### TinyASR
 
 `labs.tinyasr` is off by default, audience Everyone, in the Models group, on
-every OS. On, the picker offers `tinyasr_russian` (Russian, Ukrainian;
-35 MB) and `tinyasr_kazakh` (Kazakh, Kyrgyz; 39 MB), each two pinned files in
-its own directory. `src/tiny_asr.rs` runs them on the CPU through the vendored
+every OS. On, the picker offers `tinyasr_russian` (TinyASR EN-RU-UK:
+Russian, English, Ukrainian; 35 MB) and `tinyasr_kazakh` (TinyASR KK-KY:
+Kazakh, Russian, English, Kyrgyz; 39 MB), each two pinned files in its own
+directory. With any of the first three chosen, KK-KY writes all three, also
+mixed; with Russian or English chosen, EN-RU-UK writes whichever was said. `src/tiny_asr.rs` runs them on the CPU through the vendored
 `third_party/tinyasr`; they give word times, take no vocabulary, don't stream,
 and are never recommended. Turning the lab off is refused while one of them is
 the dictation model. TinyASR is GPL-3.0-or-later, so builds that contain it are
 distributed under the GPL (`THIRD_PARTY_NOTICES.md`). The Android app uses the
 same recognizer without a Labs switch. Checks:
 `tinyasr_is_off_by_default_everywhere_and_stays_on_while_it_dictates`,
-`tinyasr_models_are_labs_gated_and_never_recommended`, `tiny_asr::tests`.
+`tinyasr_models_are_labs_gated_and_never_recommended`,
+`each_model_is_asked_for_the_language_that_was_said`, `tiny_asr::tests`.

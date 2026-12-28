@@ -1475,21 +1475,24 @@ mod tests {
         for (id, languages, bytes, size) in [
             (
                 TranscriptionModelId::TinyAsrRussian,
-                ["ru", "uk"].as_slice(),
+                ["ru", "en", "uk"].as_slice(),
                 1_936_861 + 33_400_935,
                 "35 MB",
             ),
             (
                 TranscriptionModelId::TinyAsrKazakh,
-                ["kk", "ky"].as_slice(),
+                ["kk", "ru", "en", "ky"].as_slice(),
                 1_936_861 + 37_766_858,
                 "39 MB",
             ),
         ] {
             let model = definition(id);
             assert_eq!(model.languages.as_ref(), languages);
-            // Switching from an English model must not leave it hearing English.
-            assert_eq!(model.language_for("en"), languages[0]);
+            // Switching to it keeps any of its languages, and the picker
+            // finds it under each.
+            for language in languages.iter().copied() {
+                assert_eq!(model.language_for(language), language);
+            }
             assert!(model.id.is_labs_gated());
             assert!(!model.available_where(true, true, false));
             assert!(model.available_where(false, false, true));

@@ -24,8 +24,7 @@
     <string name="remote_menu_pc">PC</string>
     <string name="remote_menu_phone">Phone</string>
     <string name="remote_menu_unlinked">Phone · link a PC</string>
-    <string name="remote_phone_standard">Transcribed on this phone · Whisper</string>
-    <string name="remote_phone_fast">Transcribed on this phone · fast English model</string>
+    <string name="remote_phone_model">Transcribed on this phone · %1$s</string>
     <string name="remote_phone_fallback">PC unavailable · transcribed on this phone</string>
     <string name="remote_fallback_tailscale">Tailscale is off · transcribed on this phone</string>
     <string name="remote_fallback_unreachable">PC not reachable · transcribed on this phone</string>
@@ -43,7 +42,6 @@
     <string name="remote_status_unpaired">The PC no longer knows this phone. Link it again in Hex.</string>
     <string name="remote_status_failed">The PC answered with an error</string>
     <string name="remote_model_for">PC model for %1$s</string>
-    <string name="phone_model_for">Phone model for %1$s</string>
     <string name="remote_model_pc_choice">PC’s choice</string>
     <string name="remote_model_none">No model on the PC for %1$s</string>
     <string name="remote_model_update">Update Hex on the PC to choose its model here</string>

@@ -1,4 +1,4 @@
-//! TinyASR for Russian, Ukrainian, Kazakh and Kyrgyz (Labs ›
+//! TinyASR for Russian, English, Ukrainian, Kazakh and Kyrgyz (Labs ›
 //! TinyASR): `third_party/tinyasr`, pure Rust on the CPU, the same on every
 //! OS. Its code and models are GPL-3.0-or-later, so a build of Hex that
 //! contains it is distributed under the GPL (THIRD_PARTY_NOTICES.md).
@@ -17,7 +17,7 @@ use std::time::Instant;
 use color_eyre::eyre::{Result, WrapErr, bail, eyre};
 use tinyasr::{Files, Models, Transcription, Word};
 
-use crate::transcription::models::{self, TranscriptionSelection};
+use crate::transcription::models::{self, TranscriptionModelId, TranscriptionSelection};
 use crate::transcription::transcript::{Transcript, TranscriptSegment};
 
 /// The names both models' files are stored under, each in its own directory.
@@ -82,7 +82,9 @@ impl Loaded {
         } else {
             &self.selection.language
         };
-        let mut transcript = recognize(&self.models, samples, language)?;
+        let mut transcript = hear(self.selection.model, language, |language| {
+            recognize(&self.models, samples, language)
+        })?;
         crate::dictation::vocabulary::correct_spellings_only(&mut transcript);
         Ok(transcript)
     }
@@ -116,6 +118,45 @@ fn inflate(path: &Path) -> Result<Vec<u8>> {
         bail!("{} is larger than a TinyASR model", path.display());
     }
     Ok(bytes)
+}
+
+/// What `recognize` writes for a clip on `model` with `language` chosen.
+///
+/// The Kazakh model writes the Russian and English it hears as they are, asked
+/// for Kazakh. The Russian one has to be asked for English, so it is asked for
+/// Russian and, unless that came out mostly in Cyrillic, for English: that
+/// chose right on all of 150 Russian and 150 English FLEURS clips
+/// (`android/benchmark/tinyasr`). The phone does the same (`Tiny.kt`).
+fn hear(
+    model: TranscriptionModelId,
+    language: &str,
+    recognize: impl Fn(&str) -> Result<Transcript>,
+) -> Result<Transcript> {
+    if model == TranscriptionModelId::TinyAsrKazakh {
+        return recognize(if language == "ky" { "ky" } else { "kk" });
+    }
+    if !matches!(language, "ru" | "en") {
+        return recognize(language);
+    }
+    let russian = recognize("ru")?;
+    if mostly_cyrillic(&russian.text) {
+        return Ok(russian);
+    }
+    let english = recognize("en")?;
+    Ok(if english.text.is_empty() {
+        russian
+    } else {
+        english
+    })
+}
+
+fn mostly_cyrillic(text: &str) -> bool {
+    let cyrillic = text
+        .chars()
+        .filter(|letter| matches!(letter, '\u{400}'..='\u{4ff}'))
+        .count();
+    let latin = text.chars().filter(char::is_ascii_alphabetic).count();
+    cyrillic > 0 && cyrillic >= latin
 }
 
 /// The search width per language. FLEURS Kazakh came out better greedy (7.7%
@@ -240,6 +281,37 @@ mod tests {
             (100, 900)
         );
         assert_eq!(transcript(&[]).text, "");
+    }
+
+    #[test]
+    fn each_model_is_asked_for_the_language_that_was_said() {
+        use TranscriptionModelId::{TinyAsrKazakh, TinyAsrRussian};
+        let heard = |model, language: &str, russian: &str, english: &str| {
+            let asked = std::cell::RefCell::new(Vec::new());
+            let transcript = hear(model, language, |language| {
+                asked.borrow_mut().push(language.to_owned());
+                let text = if language == "en" { english } else { russian };
+                Ok(Transcript {
+                    text: text.into(),
+                    ..Default::default()
+                })
+            })
+            .unwrap();
+            (transcript.text, asked.into_inner().join(" "))
+        };
+        let is = |text: &str, asked: &str| (text.to_owned(), asked.to_owned());
+        for language in ["ru", "en"] {
+            let heard = |russian, english| heard(TinyAsrRussian, language, russian, english);
+            assert_eq!(heard("Привет, Hex", "Privet"), is("Привет, Hex", "ru"));
+            assert_eq!(heard("", "Hello there"), is("Hello there", "ru en"));
+            assert_eq!(heard("Hello", "Hello there"), is("Hello there", "ru en"));
+            assert_eq!(heard("Hello", ""), is("Hello", "ru en"));
+        }
+        assert_eq!(heard(TinyAsrRussian, "uk", "Привіт", "x").1, "uk");
+        for language in ["kk", "ru", "en"] {
+            assert_eq!(heard(TinyAsrKazakh, language, "Hello", "x").1, "kk");
+        }
+        assert_eq!(heard(TinyAsrKazakh, "ky", "Салам", "x").1, "ky");
     }
 
     #[test]
