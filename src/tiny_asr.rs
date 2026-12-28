@@ -1,4 +1,4 @@
-//! TinyASR for Russian, Ukrainian, English, Kazakh and Kyrgyz (Labs ›
+//! TinyASR for Russian, Ukrainian, Kazakh and Kyrgyz (Labs ›
 //! TinyASR): `third_party/tinyasr`, pure Rust on the CPU, the same on every
 //! OS. Its code and models are GPL-3.0-or-later, so a build of Hex that
 //! contains it is distributed under the GPL (THIRD_PARTY_NOTICES.md).

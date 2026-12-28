@@ -863,11 +863,13 @@ pub const MODELS: &[ModelDefinition] = &[
         // Never recommended: GigaAM makes fewer mistakes in Russian.
         name: text("TinyASR Russian"),
         realtime: "",
-        // Hex's run covered 150 FLEURS clips: 6.6% WER in Russian.
+        // Hex's run covered 150 FLEURS clips: 6.7% WER in Russian.
         word_error_rate: None,
         streams: false,
         runtime: ModelRuntime::TinyAsr(&TINYASR_RUSSIAN_ARTIFACT),
-        languages: languages(&["ru", "uk", "en"]),
+        // The file also holds English. Offering it would make English the
+        // default (`default_language`), and Russian speech then reads as none.
+        languages: languages(&["ru", "uk"]),
         // It recognizes in exactly one language, always given.
         accepts_language_hint: true,
         supports_language_detection: false,
@@ -876,7 +878,7 @@ pub const MODELS: &[ModelDefinition] = &[
         id: TranscriptionModelId::TinyAsrKazakh,
         name: text("TinyASR Kazakh"),
         realtime: "",
-        // Hex's run covered 150 FLEURS clips: 7.7% WER in Kazakh.
+        // Hex's run covered 150 FLEURS clips: 8.0% WER in Kazakh.
         word_error_rate: None,
         streams: false,
         runtime: ModelRuntime::TinyAsr(&TINYASR_KAZAKH_ARTIFACT),

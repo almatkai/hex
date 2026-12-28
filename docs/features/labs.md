@@ -2908,8 +2908,8 @@ Windows only; the macOS MLX build has not been compiled or run.
 ### TinyASR
 
 `labs.tinyasr` is off by default, audience Everyone, in the Models group, on
-every OS. On, the picker offers `tinyasr_russian` (Russian, Ukrainian, English;
-35 MB) and `tinyasr_kazakh` (Kazakh, Kyrgyz; 40 MB), each two pinned files in
+every OS. On, the picker offers `tinyasr_russian` (Russian, Ukrainian;
+35 MB) and `tinyasr_kazakh` (Kazakh, Kyrgyz; 39 MB), each two pinned files in
 its own directory. `src/tiny_asr.rs` runs them on the CPU through the vendored
 `third_party/tinyasr`; they give word times, take no vocabulary, don't stream,
 and are never recommended. Turning the lab off is refused while one of them is

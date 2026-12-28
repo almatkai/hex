@@ -20,7 +20,7 @@ FLEURS is read speech in quiet rooms. It says nothing about noise, accents, mixe
 
 ## Reproduce
 
-1. Download `ru_ru` and `kk_kz` from FLEURS at one revision. Put the first 150 test recordings of each in `FLEURS/<config>/test/` and their names and transcriptions, tab-separated, in `FLEURS/<config>.refs.tsv`. Then `python3 prepare.py FLEURS OUT`.
+1. Download `ru_ru` and `kk_kz` from FLEURS at one revision. Put 150 test recordings of each (the table's are whichever 150 were picked once, before any was transcribed) in `FLEURS/<config>/test/` and their names and transcriptions, tab-separated, in `FLEURS/<config>.refs.tsv`. Then `python3 prepare.py FLEURS OUT`.
 2. In `android/app/src/main/rust`, `cargo build --release --example clips`. From `OUT`, with the unpacked files that [ModelStore](../../app/src/main/java/ly/anoma/hex/speech/ModelStore.kt) pins: `clips en-ru-uk.tzf silero_vad.onnx ru 4 4 ru.tiny.list > tiny-ru.tsv` and `clips kk-ky.tzf silero_vad.onnx kk 1 4 kk.tiny.list > tiny-kk.tsv`.
 3. Build [native.cpp](../native.cpp) as `whisperbench` (see the [benchmark](../README.md)). From `OUT`: `HEX_APP=1 whisperbench ggml-small-q5_1.bin 4 ru.whisper.list > small-ru.tsv`, and the same for `kk`.
 4. `python3 score.py OUT/refs.tsv OUT/tiny-ru.tsv OUT/small-ru.tsv`, and the same for `kk`.

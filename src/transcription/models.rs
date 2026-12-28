@@ -63,7 +63,7 @@ pub enum TranscriptionModelId {
     /// GigaAM Multilingual on MLX: decodes on every OS, available only on
     /// Apple Silicon builds with MLX and its Lab on.
     GigaAmMultilingualMlx,
-    /// TinyASR for Russian, Ukrainian and English: Labs, CPU, every OS.
+    /// TinyASR for Russian and Ukrainian: Labs, CPU, every OS.
     TinyAsrRussian,
     /// TinyASR for Kazakh and Kyrgyz: Labs, CPU, every OS.
     TinyAsrKazakh,
@@ -1475,7 +1475,7 @@ mod tests {
         for (id, languages, bytes, size) in [
             (
                 TranscriptionModelId::TinyAsrRussian,
-                ["ru", "uk", "en"].as_slice(),
+                ["ru", "uk"].as_slice(),
                 1_936_861 + 33_400_935,
                 "35 MB",
             ),
@@ -1488,6 +1488,8 @@ mod tests {
         ] {
             let model = definition(id);
             assert_eq!(model.languages.as_ref(), languages);
+            // Switching from an English model must not leave it hearing English.
+            assert_eq!(model.language_for("en"), languages[0]);
             assert!(model.id.is_labs_gated());
             assert!(!model.available_where(true, true, false));
             assert!(model.available_where(false, false, true));
