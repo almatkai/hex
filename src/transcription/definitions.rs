@@ -861,28 +861,31 @@ pub const MODELS: &[ModelDefinition] = &[
         id: TranscriptionModelId::TinyAsrRussian,
         // TinyASR (Labs; GPL-3.0), a 33 MB download that runs on the CPU.
         // Never recommended: GigaAM makes fewer mistakes in Russian.
-        name: text("TinyASR Russian"),
+        name: text("TinyASR EN-RU-UK"),
         realtime: "",
-        // Hex's run covered 150 FLEURS clips: 6.7% WER in Russian.
+        // Hex's run covered 150 FLEURS clips: 6.7% WER in Russian
+        // and 8.0% in English.
         word_error_rate: None,
         streams: false,
         runtime: ModelRuntime::TinyAsr(&TINYASR_RUSSIAN_ARTIFACT),
-        // The file also holds English. Offering it would make English the
-        // default (`default_language`), and Russian speech then reads as none.
-        languages: languages(&["ru", "uk"]),
+        // Russian and English are told apart by what was said (`tiny_asr`),
+        // so either choice writes both.
+        languages: languages(&["ru", "en", "uk"]),
         // It recognizes in exactly one language, always given.
         accepts_language_hint: true,
         supports_language_detection: false,
     },
     ModelDefinition {
         id: TranscriptionModelId::TinyAsrKazakh,
-        name: text("TinyASR Kazakh"),
+        name: text("TinyASR KK-KY"),
         realtime: "",
-        // Hex's run covered 150 FLEURS clips: 8.0% WER in Kazakh.
+        // Hex's run covered 150 FLEURS clips a language: 8.0% WER in Kazakh,
+        // 13.5% in Russian and 26.5% in English.
         word_error_rate: None,
         streams: false,
         runtime: ModelRuntime::TinyAsr(&TINYASR_KAZAKH_ARTIFACT),
-        languages: languages(&["kk", "ky"]),
+        // Whichever is chosen, it writes the first three, also mixed.
+        languages: languages(&["kk", "ru", "en", "ky"]),
         accepts_language_hint: true,
         supports_language_detection: false,
     },
