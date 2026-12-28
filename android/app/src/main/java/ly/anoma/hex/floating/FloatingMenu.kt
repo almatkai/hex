@@ -18,6 +18,8 @@ import ly.anoma.hex.speech.RemoteLink
 import ly.anoma.hex.speech.RemoteProblem
 import ly.anoma.hex.speech.RemoteStatus
 import ly.anoma.hex.speech.SpeechPreferences
+import ly.anoma.hex.speech.openDictationSettings
+import ly.anoma.hex.speech.phoneModelName
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.speech.keyboardLanguage
 import ly.anoma.hex.useInter
@@ -109,6 +111,11 @@ internal class FloatingMenu(context: Context, private val close: () -> Unit) : L
                             else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
                         row(context.getString(R.string.remote_model_for, prefs.spoken.label), more(model)) { show(Page.PcModel) }
                     }
+                    // Dictation stays on this phone: the model it uses for the dictation language, which Dictation settings change.
+                    if (!linked || remote.phoneOnly || remote.model(prefs.spoken.code) == ON_PHONE)
+                        row(context.getString(R.string.phone_model_for, prefs.spoken.label), more(phoneModelName(context, prefs))) {
+                            close(); openDictationSettings(context)
+                        }
                 }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
             }

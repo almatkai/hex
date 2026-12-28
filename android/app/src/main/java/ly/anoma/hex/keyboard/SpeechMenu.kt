@@ -18,6 +18,8 @@ import ly.anoma.hex.speech.RemoteDevices
 import ly.anoma.hex.speech.RemoteLink
 import ly.anoma.hex.speech.RemoteProblem
 import ly.anoma.hex.speech.RemoteStatus
+import ly.anoma.hex.speech.openDictationSettings
+import ly.anoma.hex.speech.phoneModelName
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -140,6 +142,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                             else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
                         row(context.getString(R.string.remote_model_for, language.label), more(model)) { show(Page.PcModel) }
                     }
+                    // Dictation stays on this phone: the model it uses for the dictation language, which Dictation settings change.
+                    if (!linked || remote.phoneOnly || remote.model(prefs.spoken.code) == ON_PHONE)
+                        row(context.getString(R.string.phone_model_for, prefs.spoken.label), more(phoneModelName(context, prefs))) {
+                            close(); openDictationSettings(context)
+                        }
                 }
                 if (prefs.translation && prefs.translatable)
                     row(s(R.string.keyboard_menu_next_dictation),

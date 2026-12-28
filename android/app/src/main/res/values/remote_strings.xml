@@ -43,6 +43,7 @@
     <string name="remote_status_unpaired">The PC no longer knows this phone. Link it again in Hex.</string>
     <string name="remote_status_failed">The PC answered with an error</string>
     <string name="remote_model_for">PC model for %1$s</string>
+    <string name="phone_model_for">Phone model for %1$s</string>
     <string name="remote_model_pc_choice">PC’s choice</string>
     <string name="remote_model_none">No model on the PC for %1$s</string>
     <string name="remote_model_update">Update Hex on the PC to choose its model here</string>
