@@ -4,6 +4,8 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import java.util.Locale
 
 internal enum class Style { Polished, Casual, Notes, Verbatim }
@@ -75,7 +77,36 @@ internal fun systemLocales(context: Context): List<Locale> {
     return (0 until locales.size()).map { locales[it] }
 }
 
-internal fun phoneLanguage(chosen: DictationLanguage?, pinned: Spoken?, system: List<Locale>): PhoneLanguage {
+/** The dictation language of the keyboard up now, whichever app it is (Gboard's English, Қазақша, Русский…): its current
+ * subtype's language. Null when that keyboard names none Hex dictates, or none at all, as Hex's own keyboard's doesn't. */
+@Suppress("DEPRECATION")
+internal fun keyboardLanguage(context: Context): DictationLanguage? {
+    val ime = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+    val subtype = context.getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
+    // languageTag ("kk-KZ") from Android 7; older keyboards still only fill the locale ("kk_KZ").
+    val tag = subtype?.let { it.languageTag.ifEmpty { it.locale.replace('_', '-') } }.orEmpty()
+    return DictationLanguage.matching(Locale.forLanguageTag(tag).language) ?: SeenKeyboard.language(ime)
+}
+
+/** What floating dictation last read off the keyboard's own keys ([ly.anoma.hex.floating.KeyboardLabel]), for a
+ * keyboard whose subtype names no language ("mul"), kept only while that same keyboard is up. */
+internal object SeenKeyboard {
+    @Volatile private var seen: Pair<String, DictationLanguage>? = null
+
+    /** A read of [ime]'s keys: a language replaces the last one; none keeps the last of that keyboard (it may only be
+     * collapsed or mid-switch), and another keyboard forgets it. */
+    fun remember(ime: String?, language: DictationLanguage?) {
+        seen = when {
+            ime == null -> null
+            language != null -> ime to language
+            else -> seen?.takeIf { it.first == ime }
+        }
+    }
+
+    fun language(ime: String?): DictationLanguage? = seen?.takeIf { it.first == ime }?.second
+}
+
+internal fun phoneLanguage(chosen:DictationLanguage?, pinned: Spoken?, system: List<Locale>): PhoneLanguage {
     val spoken = chosen ?: DictationLanguage.automatic(pinned, system.map { it.language })
     if (chosen != null || pinned != null) return PhoneLanguage(spoken, automatic = false)
     val unsupported = system.firstOrNull()?.takeIf { DictationLanguage.matching(it.language) == null }
@@ -150,8 +181,17 @@ internal class SpeechPreferences(private val context: Context) {
     var language: DictationLanguage?
         get() = DictationLanguage.matching(prefs.getString("spoken", null))
         set(value) {
-            val edit = prefs.edit().putString("spoken", value?.code)
+            val edit = prefs.edit().putString("spoken", value?.code).putBoolean("followKeyboard", false)
             if (value != null) edit.putString("picked", value.code)
+            edit.apply()
+        }
+    /** Hex menu › Language › Follow keyboard, off by default: each dictation is in the language of the keyboard up when
+     * it starts ([keyboardLanguage]), else Automatic's. Choosing any other language turns it off. */
+    var followKeyboard: Boolean
+        get() = prefs.getBoolean("followKeyboard", false)
+        set(value) {
+            val edit = prefs.edit().putBoolean("followKeyboard", value)
+            if (value) edit.putString("spoken", null)
             edit.apply()
         }
     // Keyboard › Keyboard layout when chosen there (null while the layout follows dictation).
@@ -160,8 +200,12 @@ internal class SpeechPreferences(private val context: Context) {
     /** The language Automatic dictates in without listening: the keyboard's layout's, else the phone's. */
     val automaticLanguage: DictationLanguage
         get() = DictationLanguage.automatic(Spoken.matching(typing.getString("layout", null)), phoneLanguages())
+    /** What Follow keyboard dictates in when the keyboard's language can't be known: the last language picked by hand,
+     * never the phone's, which is often English for someone dictating in another. */
+    val followFallback: DictationLanguage
+        get() = DictationLanguage.matching(prefs.getString("picked", null)) ?: automaticLanguage
     val spoken: DictationLanguage
-        get() = language ?: automaticLanguage
+        get() = language ?: (if (followKeyboard) keyboardLanguage(context) ?: followFallback else null) ?: automaticLanguage
     /** What setup's Language row says: what Automatic dictates in and why, from the same languages. */
     val phoneLanguage: PhoneLanguage
         get() = phoneLanguage(language, Spoken.matching(typing.getString("layout", null)), systemLocales(context))
@@ -177,7 +221,7 @@ internal class SpeechPreferences(private val context: Context) {
             else DictationLanguage.candidates(automaticLanguage, phoneLanguages(), DictationLanguage.matching(prefs.getString("picked", null)))
     /** What a dictation chooses among now ([SpeechOptions.candidates]): empty unless Automatic is chosen with the lab on. */
     val candidates: List<DictationLanguage>
-        get() = if (language != null || !listenForLanguage) emptyList() else automaticCandidates
+        get() = if (language != null || followKeyboard || !listenForLanguage) emptyList() else automaticCandidates
     /** Whether Translate what I say applies: Spanish is the dictation language, or one Automatic chooses among. */
     val translatable get() = DictationLanguage.Spanish in candidates.ifEmpty { listOf(spoken) }
     var clean: Boolean

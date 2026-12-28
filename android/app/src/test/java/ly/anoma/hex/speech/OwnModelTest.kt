@@ -28,6 +28,15 @@ class OwnModelTest {
         assertEquals(Engine.English, engineFor(options(DictationLanguage.English, fastEnglish = true), both))
     }
 
+    @Test fun theHexMenuNamesTheModelThatWillRun() {
+        assertEquals("TinyASR", phoneModelName(engineFor(options(DictationLanguage.Russian), both), false, true))
+        assertEquals("Whisper small", phoneModelName(engineFor(options(DictationLanguage.Russian)), true, true))
+        val english = engineFor(options(DictationLanguage.English, fastEnglish = true), both)
+        assertEquals("Parakeet 110M", phoneModelName(english, true, true))
+        assertEquals("Whisper small", phoneModelName(english, false, true))
+        assertEquals("Whisper tiny", phoneModelName(Engine.Standard, false, false))
+    }
+
     @Test fun withoutTheDownloadNothingChanges() {
         for (language in DictationLanguage.entries) assertEquals(Engine.Standard, engineFor(options(language)))
         assertEquals(Engine.Standard, engineFor(options(DictationLanguage.Kazakh), setOf(DictationLanguage.Russian)))

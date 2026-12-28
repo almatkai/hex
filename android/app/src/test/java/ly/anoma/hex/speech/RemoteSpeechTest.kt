@@ -23,6 +23,17 @@ class RemoteSpeechTest {
         assertEquals(14_500L, audio.timeLeft())
     }
 
+    @Test fun pcsAreTriedAgainOnlyWhileTheDictationRecordsOrJustBegan() {
+        var now = 0L
+        val audio = RemoteAudio(shortArrayOf(1)) { now }
+        audio.publish(1, end = true)
+        now = 3_000
+        assertFalse(audio.waitToRetry())
+        val cancelled = RemoteAudio(shortArrayOf(1)) { 0 }
+        cancelled.cancel()
+        assertFalse(cancelled.waitToRetry())
+    }
+
     @Test fun cancelledAudioCannotBeReplayed() {
         val audio = RemoteAudio(shortArrayOf(1)) { 0 }
         var closed = false
