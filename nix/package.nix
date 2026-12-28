@@ -302,7 +302,11 @@ rustPlatform.buildRustPackage (finalAttrs: {
   meta = {
     description = "Local-first voice dictation (Linux beta)";
     homepage = "https://anoma.ly/hex/";
-    license = lib.licenses.mit;
+    # Hex's own code is MIT; TinyASR, built in, is GPL-3.0-or-later.
+    license = [
+      lib.licenses.mit
+      lib.licenses.gpl3Plus
+    ];
     mainProgram = "hex";
     platforms = [
       "x86_64-linux"

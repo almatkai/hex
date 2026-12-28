@@ -1888,6 +1888,7 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.11.0",
  "symphonia",
+ "tinyasr",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -6047,6 +6048,10 @@ name = "time-core"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

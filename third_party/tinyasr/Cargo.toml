@@ -25,3 +25,10 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
+
+# Hex's: its own checks don't lint upstream's source.
+[lints.rust]
+unused = "allow"
+
+[lints.clippy]
+all = "allow"
