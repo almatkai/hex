@@ -181,8 +181,17 @@
          %1$d: the download's size in MB. Never name a speech engine or model in these. -->
     <string name="own_model">Speech model for %1$s</string>
     <string name="own_model_available">Recommended: more accurate and faster. %1$d MB, one time.</string>
-    <string name="own_model_ready">In use on this phone, even offline</string>
-    <string name="own_model_listening">Downloaded, but not used while Automatic listens for the language</string>
+    <!-- Dictation › Model on this phone (PhoneModel) and the same choice in the Hex menu. %1$s: a model's name, as its
+         authors write it ("TinyASR KK-KY"), which is not translated; own_model_speaks' is its languages in their own names. -->
+    <string name="phone_model">Model on this phone</string>
+    <string name="phone_model_now">Now %1$s</string>
+    <string name="phone_model_automatic">Chooses by dictation language. Now %1$s.</string>
+    <string name="phone_model_in_use">In use</string>
+    <string name="phone_model_ready">On this phone</string>
+    <string name="phone_model_size">%1$d MB, one time</string>
+    <string name="phone_model_every_language">Every dictation language</string>
+    <string name="phone_model_detail">The model you choose writes every dictation on this phone, whatever the dictation language. TinyASR KK-KY also understands languages mixed in one sentence; for English alone the others are more accurate.</string>
+    <string name="phone_model_translate">Translation still uses Whisper.</string>
     <string name="listen_for_language">Automatic listens for the language</string>
     <string name="listen_for_language_detail">Dictates in the language you speak, out of your keyboard’s and phone’s languages.</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never

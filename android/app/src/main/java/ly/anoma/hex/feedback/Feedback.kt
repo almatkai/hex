@@ -113,8 +113,8 @@ internal object Feedback {
             "speech_model" to (if (ModelStore.small.installed(context) != null) "whisper-small-q5_1" else "whisper-tiny-q5_1") +
                 // Labs › Faster English dictation, when it is on and downloaded.
                 (if (SpeechPreferences(context).fastEnglish && ModelStore.english.installed(context) != null) "+parakeet-tdt_ctc-110m-q8_0" else "") +
-                // Russian's or Kazakh's own, when it is the dictation language and downloaded.
-                (OwnModel.of(SpeechPreferences(context).spoken)?.takeIf { it.store.installed(context) != null }?.let { "+tinyasr-${it.language.code}" } ?: ""),
+                // Russian's or Kazakh's own, when the next dictation uses it.
+                (OwnModel.of(engineFor(SpeechPreferences(context).options(null), OwnModel.downloaded(context)))?.let { "+tinyasr-${it.language.code}" } ?: ""),
             "dictation_language" to SpeechPreferences(context).spoken.code)
         if (BuildConfig.DEBUG) metadata["build_type"] = BuildConfig.BUILD_TYPE
         return FeedbackContext(info.versionName.orEmpty(), info.longVersionCode.toString(), "Android ${Build.VERSION.RELEASE}",

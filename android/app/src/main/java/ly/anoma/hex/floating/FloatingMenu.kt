@@ -18,8 +18,9 @@ import ly.anoma.hex.speech.RemoteLink
 import ly.anoma.hex.speech.RemoteProblem
 import ly.anoma.hex.speech.RemoteStatus
 import ly.anoma.hex.speech.SpeechPreferences
-import ly.anoma.hex.speech.openDictationSettings
+import ly.anoma.hex.speech.phoneModelChoices
 import ly.anoma.hex.speech.phoneModelName
+import ly.anoma.hex.speech.pickPhoneModel
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.speech.keyboardLanguage
 import ly.anoma.hex.useInter
@@ -29,7 +30,7 @@ import kotlin.math.roundToInt
  * where it is transcribed and whether the PC answers, the PC's model for the language, and the style. The same choices
  * as the Hex keyboard's menu, saved in the same places. */
 internal class FloatingMenu(context: Context, private val close: () -> Unit) : LinearLayout(context) {
-    private enum class Page { Home, Language, Where, PcModel, Style }
+    private enum class Page { Home, Language, Where, PcModel, PhoneModel, Style }
 
     private val prefs = SpeechPreferences(context)
     private val remote = RemoteDevices(context)
@@ -78,6 +79,7 @@ internal class FloatingMenu(context: Context, private val close: () -> Unit) : L
             Page.Language -> s(R.string.keyboard_menu_language)
             Page.Where -> s(R.string.remote_menu_where)
             Page.PcModel -> context.getString(R.string.remote_model_for, prefs.spoken.label)
+            Page.PhoneModel -> s(R.string.phone_model)
             Page.Style -> s(R.string.keyboard_menu_style)
         }
         body.removeAllViews()
@@ -111,11 +113,9 @@ internal class FloatingMenu(context: Context, private val close: () -> Unit) : L
                             else status.models.firstOrNull { it.id == picked }?.name ?: s(R.string.remote_model_pc_choice)
                         row(context.getString(R.string.remote_model_for, prefs.spoken.label), more(model)) { show(Page.PcModel) }
                     }
-                    // Dictation stays on this phone: the model it uses for the dictation language, which Dictation settings change.
+                    // Dictation stays on this phone: the model it uses, and the page that picks another.
                     if (!linked || remote.phoneOnly || remote.model(prefs.spoken.code) == ON_PHONE)
-                        row(context.getString(R.string.phone_model_for, prefs.spoken.label), more(phoneModelName(context, prefs))) {
-                            close(); openDictationSettings(context)
-                        }
+                        row(s(R.string.phone_model), more(phoneModelName(context, prefs))) { show(Page.PhoneModel) }
                 }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
             }
@@ -145,6 +145,9 @@ internal class FloatingMenu(context: Context, private val close: () -> Unit) : L
                 row(s(R.string.remote_where_phone), if (remote.phoneOnly) chosen else "") { remote.phoneOnly = true; show(next) }
                 if (!remote.phoneOnly && status is RemoteStatus.Online && !status.switchable) note(s(R.string.remote_model_update))
                 row(s(R.string.remote_check_again), "") { RemoteLink.touch(context, force = true); show(next) }
+            }
+            Page.PhoneModel -> phoneModelChoices(context, prefs, chosen).forEach { (model, mark) ->
+                row(model?.title ?: s(R.string.keyboard_menu_automatic), mark) { pickPhoneModel(context, prefs, model); show(Page.Home) }
             }
             Page.PcModel -> {
                 val language = prefs.spoken

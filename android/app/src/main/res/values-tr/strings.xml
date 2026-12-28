@@ -158,8 +158,15 @@
     <string name="pick_model_detail">İngilizce dikte burada yavaşsa Hex, daha hızlı İngilizce modelini (%1$d MB) Wi-Fi üzerinden indirip kullanır.</string>
     <string name="own_model">%1$s için konuşma modeli</string>
     <string name="own_model_available">Önerilir: daha doğru ve daha hızlı. Tek seferlik %1$d MB.</string>
-    <string name="own_model_ready">Bu telefonda, çevrimdışıyken bile kullanılıyor</string>
-    <string name="own_model_listening">İndirildi, ancak Otomatik dili dinleyerek seçerken kullanılmıyor</string>
+    <string name="phone_model">Bu telefondaki model</string>
+    <string name="phone_model_now">Şimdi %1$s</string>
+    <string name="phone_model_automatic">Dikte diline göre seçer. Şimdi %1$s.</string>
+    <string name="phone_model_in_use">Kullanılıyor</string>
+    <string name="phone_model_ready">Bu telefonda</string>
+    <string name="phone_model_size">Tek seferlik %1$d MB</string>
+    <string name="phone_model_every_language">Tüm dikte dilleri</string>
+    <string name="phone_model_detail">Seçtiğiniz model, dikte dili ne olursa olsun bu telefondaki her dikteyi yazar. TinyASR KK-KY tek cümlede karışık dilleri de anlar; yalnızca İngilizce için diğerleri daha doğrudur.</string>
+    <string name="phone_model_translate">Çeviri yine Whisper kullanır.</string>
     <string name="listen_for_language">Otomatik, dili dinleyerek seçer</string>
     <string name="listen_for_language_detail">Klavyenizin ve telefonunuzun dilleri arasından konuştuğunuz dilde dikte eder.</string>
     <string name="learn_fixes">Düzeltmelerimden öğren</string>

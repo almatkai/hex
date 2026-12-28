@@ -5,7 +5,6 @@ import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 import kotlin.io.path.createTempDirectory
 import ly.anoma.hex.diagnostics.ownModelsLine
-import ly.anoma.hex.ownModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,8 +17,8 @@ import org.junit.Test
 class OwnModelTest {
     private val both = setOf(DictationLanguage.Russian, DictationLanguage.Kazakh)
     private fun options(spoken: DictationLanguage, translate: Boolean = false, fastEnglish: Boolean = false,
-                        candidates: List<DictationLanguage> = emptyList()) =
-        SpeechOptions(Style.Polished, spoken, false, translate, fastEnglish = fastEnglish, candidates = candidates)
+                        candidates: List<DictationLanguage> = emptyList(), model: PhoneModel? = null) =
+        SpeechOptions(Style.Polished, spoken, false, translate, fastEnglish = fastEnglish, candidates = candidates, model = model)
 
     @Test fun aDownloadedModelTakesItsLanguageAndOnlyThat() {
         assertEquals(Engine.Russian, engineFor(options(DictationLanguage.Russian), both))
@@ -29,7 +28,7 @@ class OwnModelTest {
     }
 
     @Test fun theHexMenuNamesTheModelThatWillRun() {
-        assertEquals("TinyASR", phoneModelName(engineFor(options(DictationLanguage.Russian), both), false, true))
+        assertEquals("TinyASR EN-RU-UK", phoneModelName(engineFor(options(DictationLanguage.Russian), both), false, true))
         assertEquals("Whisper small", phoneModelName(engineFor(options(DictationLanguage.Russian)), true, true))
         val english = engineFor(options(DictationLanguage.English, fastEnglish = true), both)
         assertEquals("Parakeet 110M", phoneModelName(english, true, true))
@@ -100,9 +99,59 @@ class OwnModelTest {
         assertEquals(listOf(33, 38), OwnModel.entries.map { it.store.megabytes })
     }
 
-    @Test fun theLanguageDictatedNowComesFirst() {
-        assertEquals(listOf(OwnModel.Kazakh, OwnModel.Russian), ownModels(DictationLanguage.Kazakh))
-        assertEquals(listOf(OwnModel.Russian, OwnModel.Kazakh), ownModels(DictationLanguage.English))
+    @Test fun aPickedModelTakesEveryLanguage() {
+        val several = listOf(DictationLanguage.English, DictationLanguage.Kazakh)
+        for (model in PhoneModel.entries) for (spoken in DictationLanguage.entries) {
+            assertEquals(model.engine, engineFor(options(spoken, fastEnglish = true, model = model), both))
+            assertEquals(model.engine, engineFor(options(spoken, candidates = several, model = model), both))
+            // Only today's model translates.
+            assertEquals(Engine.Standard, engineFor(options(spoken, translate = true, model = model), both))
+        }
+    }
+
+    @Test fun aPickedModelNotHereYetLeavesDictationAsAutomaticDoes() {
+        val picked = PhoneModel.TinyKazakh
+        assertEquals(Engine.Standard, engineFor(options(DictationLanguage.English, model = picked)))
+        assertEquals(Engine.Russian, engineFor(options(DictationLanguage.Russian, model = picked), setOf(DictationLanguage.Russian)))
+    }
+
+    @Test fun everyModelHasItsOwnNameAndIsFoundByWhatIsSaved() {
+        for (model in PhoneModel.entries) {
+            assertEquals(model, PhoneModel.matching(model.name))
+            assertEquals(model, PhoneModel.of(model.engine))
+            assertEquals(model.title, phoneModelName(model.engine, true, true))
+        }
+        assertNull(PhoneModel.matching(null))
+        assertNull(PhoneModel.matching("gone"))
+    }
+
+    /** What each language's request returns; and which were asked for. */
+    private fun write(model: OwnModel, picked: Boolean, vararg heard: Pair<DictationLanguage, String?>): Pair<String?, List<DictationLanguage>> {
+        val asked = mutableListOf<DictationLanguage>()
+        return model.write(picked) { asked += it; heard.toMap()[it] } to asked
+    }
+
+    @Test fun thePickedRussianModelIsAskedForEnglishOnlyWhenRussianIsNotWhatWasSaid() {
+        val ru = DictationLanguage.Russian
+        val en = DictationLanguage.English
+        assertEquals("Привет, Hex" to listOf(ru), write(OwnModel.Russian, true, ru to "Привет, Hex", en to "Garbage"))
+        assertEquals("Hello there" to listOf(ru, en), write(OwnModel.Russian, true, ru to "", en to "Hello there"))
+        assertEquals("Hello there" to listOf(ru, en), write(OwnModel.Russian, true, ru to "Hello", en to "Hello there"))
+        assertEquals("Hello" to listOf(ru, en), write(OwnModel.Russian, true, ru to "Hello", en to ""))
+        assertEquals(null to listOf(ru), write(OwnModel.Russian, true, ru to null))
+        // By language, as before: Russian only.
+        assertEquals("" to listOf(ru), write(OwnModel.Russian, false, ru to "", en to "Hello"))
+        // The Kazakh model writes all of its languages asked for Kazakh.
+        val kk = DictationLanguage.Kazakh
+        assertEquals("Hello" to listOf(kk), write(OwnModel.Kazakh, true, kk to "Hello"))
+    }
+
+    @Test fun aPickedModelsTextIsFormattedInTheLanguageItIsIn() {
+        val spoken = DictationLanguage.French
+        assertEquals(DictationLanguage.English, writtenLanguage("Send it to Алия tomorrow", spoken))
+        assertEquals(DictationLanguage.Russian, writtenLanguage("Отправь это в Slack завтра", spoken))
+        assertEquals(DictationLanguage.Kazakh, writtenLanguage("Бүгін ауа райы жақсы", spoken))
+        assertEquals(spoken, writtenLanguage("12:30", spoken))
     }
 
     @Test fun theReportSaysWhatIsUsed() {

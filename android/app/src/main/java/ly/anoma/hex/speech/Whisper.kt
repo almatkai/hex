@@ -39,7 +39,9 @@ internal class LocalSpeech(private val app: Context) : Recognizer {
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
-            decoded.choice?.takeIf { it.probabilities != null }?.language)
+            decoded.choice?.takeIf { it.probabilities != null }?.language
+                ?: decoded.text?.takeIf { options.model != null && (decoded.ran == RanOn.Own || decoded.ran == RanOn.Faster) }
+                    ?.let { writtenLanguage(it, options.spoken) })
     }
     override fun abort(job: Long) = SpeechModel.abort(job)
     override fun spent(job: Long) = SpeechModel.spent(job)
@@ -154,7 +156,7 @@ internal object SpeechModel {
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
         val engine = engineFor(options, OwnModel.downloaded(app))
         val decoded = transcribe(engine, pcm, count, { abandoned == job },
-            english = { audio, n -> OwnModel.of(engine)?.let { decodeOwn(app, it, audio, n, options.recognitionHints, job) } ?: openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
+            english = { audio, n -> OwnModel.of(engine)?.let { decodeOwn(app, it, audio, n, options, job) } ?: openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
                 whisperPrompt(options.recognitionHints), job) })
         val ended = System.nanoTime()
@@ -199,12 +201,13 @@ internal object SpeechModel {
             ?.let(EnglishResult::Text) ?: EnglishResult.Failed
     }
 
-    private fun decodeOwn(app: Context, model: OwnModel, pcm: ShortArray, count: Int, vocabulary: List<String>, job: Long): EnglishResult {
+    private fun decodeOwn(app: Context, model: OwnModel, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): EnglishResult {
         if (!openOwn(app, model)) return EnglishResult.Unavailable(Unready.LoadFailed)
         decodeStarts()
-        val hints = vocabulary.takeIf { it.isNotEmpty() }?.map { it.encodeToByteArray() }?.toTypedArray()
-        val text = Tiny.decode(own, model.language.code, pcm, count, model.beam, hints, poolMask, job)?.decodeToString()?.trim()
-            ?: return EnglishResult.Failed
+        val hints = options.recognitionHints.takeIf { it.isNotEmpty() }?.map { it.encodeToByteArray() }?.toTypedArray()
+        val text = model.write(picked = options.model != null) { language ->
+            Tiny.decode(own, language.code, pcm, count, model.beam, hints, poolMask, job)?.decodeToString()?.trim()
+        } ?: return EnglishResult.Failed
         return if (text.isEmpty()) EnglishResult.Empty else EnglishResult.Text(text)
     }
 
